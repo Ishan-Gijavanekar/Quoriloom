@@ -1,0 +1,10 @@
+broker:
+  id: broker-1
+
+server:
+  address: "127.0.0.1:7331"
+  max_connections: 1000
+
+logging:
+  level: info
+  format: text
