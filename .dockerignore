@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.vscode
+bin
+dist
+build
+data
+logs
+docs
+coverage.out
+coverage.html
+*.exe
+*.log
+.env*
