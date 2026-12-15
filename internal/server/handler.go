@@ -29,6 +29,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 				log.Debug("failed to read protocol frame", "error", err)
 				return
 			}
+			return
 		}
 
 		if request.Flags != 0 {
@@ -79,6 +80,8 @@ func (s *Server) handleRequst(state *session, request *protocol.Frame) (*protoco
 			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "ping payload must be empty"), false
 		}
 		return protocol.NewResponse(request, []byte("PONG")), false
+	case protocol.OpEcho:
+		return protocol.NewResponse(request, request.Payload), false
 	case protocol.OpDisconnect:
 		if len(request.Payload) != 0 {
 			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "disconnect payload must be empty"), false

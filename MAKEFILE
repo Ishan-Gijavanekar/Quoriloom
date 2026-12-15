@@ -1,56 +1,18 @@
-APP_NAME := quoriloom
-BUILD_DIR := bin
+.PHONY: test-protocol test-client test-server fuzz check
 
-.PHONY: help run client build test race coverage fmt vet tidy docker-up docker-down docker-logs
+test-protocol:
+	go test -v ./pkg/protocol/...
 
-help:
-	@echo "Quoriloom Development Commands"
-	@echo "make run          - Start broker"
-	@echo "make client       - Start test client"
-	@echo "make build        - Build application"
-	@echo "make test         - Run tests"
-	@echo "make race         - Run race detector"
-	@echo "make coverage     - Generate coverage report"
-	@echo "make fmt          - Format source code"
-	@echo "make vet          - Static analysis"
-	@echo "make tidy         - Synchronize dependencies"
-	@echo "make docker-up    - Start Docker container"
-	@echo "make docker-down  - Stop Docker container"
-	@echo "make docker-logs  - View Docker logs"
+test-client:
+	go test -v ./pkg/client/...
 
-run:
-	go run ./cmd/broker
+test-server:
+	go test -v ./internal/server/...
 
-client:
-	go run ./cmd/client
+fuzz:
+	go test -fuzz=FuzzReadFrame -fuzztime=30s ./pkg/protocol
 
-build:
-	go build -trimpath -o $(BUILD_DIR)/$(APP_NAME) ./cmd/broker
-
-test:
-	go test -v ./...
-
-race:
-	go test -race ./...
-
-coverage:
-	go test -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out
-
-fmt:
-	go fmt ./...
-
-vet:
+check:
 	go vet ./...
-
-tidy:
-	go mod tidy
-
-docker-up:
-	docker compose up -d --build
-
-docker-down:
-	docker compose down
-
-docker-logs:
-	docker compose logs -f broker
+	go test ./...
+	go test -race ./...
