@@ -3,10 +3,10 @@ package main
 import (
 	"flag"
 	"fmt"
-	"io"
 	"log"
-	"net"
 	"time"
+
+	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
 )
 
 func main() {
@@ -22,45 +22,51 @@ func main() {
 		"message to send",
 	)
 
+	timeout := flag.Duration("timeout", 5*time.Second, "request timeout")
+
 	flag.Parse()
 
-	if err := run(*address, *message); err != nil {
+	if err := run(*address, *message, *timeout); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(address, message string) error {
-	conn, err := net.DialTimeout(
-		"tcp",
+func run(address, message string, timeout time.Duration) error {
+	qlClient, err := client.Dial(
 		address,
-		5*time.Second,
+		timeout,
 	)
 	if err != nil {
-		return fmt.Errorf("connect to broker: %w", err)
-	}
-	defer conn.Close()
-
-	if err := conn.SetDeadline(
-		time.Now().Add(5 * time.Second),
-	); err != nil {
 		return err
 	}
 
+	defer qlClient.Close()
+
 	fmt.Println("Connected to Quoriloom broker")
 
-	if _, err := io.WriteString(conn, message); err != nil {
-		return fmt.Errorf("send message: %w", err)
+	fmt.Println("QLP handshake completed successfully")
+
+	if err := qlClient.Ping(); err != nil {
+		return fmt.Errorf("ping broker: %w", err)
+	}
+
+	fmt.Println("PING -> PONG")
+
+	response, err := qlClient.Echo(
+		[]byte(message),
+	)
+	if err != nil {
+		return fmt.Errorf("echo request: %w", err)
 	}
 
 	fmt.Printf("Sent: %s\n", message)
+	fmt.Printf("Received: %s\n", string(response))
 
-	buffer := make([]byte, len(message))
-
-	if _, err := io.ReadFull(conn, buffer); err != nil {
-		return fmt.Errorf("read response: %w", err)
+	if err := qlClient.Disconnect(); err != nil {
+		return fmt.Errorf("disconnect: %w", err)
 	}
 
-	fmt.Printf("Received: %s\n", string(buffer))
+	fmt.Println("Disconnected from Quoriloom broker")
 
 	return nil
 }
