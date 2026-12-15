@@ -4,6 +4,9 @@ broker:
 server:
   address: "127.0.0.1:7331"
   max_connections: 1000
+  max_payload_bytes: 1048576
+  read_timeout_seconds: 30
+  write_timeout_seconds: 10
 
 logging:
   level: info

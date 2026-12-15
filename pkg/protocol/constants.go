@@ -5,8 +5,8 @@ const (
 	Version     uint8  = 1
 
 	HeaderSize   = 16
-	ChecksunSize = 4
-	MinFrameSize = HeaderSize + ChecksunSize
+	ChecksumSize = 4
+	MinFrameSize = HeaderSize + ChecksumSize
 
 	DefaultMaxPaylaodSize  = 1024 * 1024
 	AbsoluteMaxPayloadSize = 16 * 1024 * 1024

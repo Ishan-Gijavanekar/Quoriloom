@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -15,8 +16,11 @@ type BrokerConfig struct {
 }
 
 type ServerConfig struct {
-	Address        string `yaml:"address"`
-	MaxConnections int    `yaml:"max_connections"`
+	Address             string `yaml:"address"`
+	MaxConnections      int    `yaml:"max_connections"`
+	MaxPayloadBytes     uint32 `yaml:"max_payload_bytes"`
+	ReadTimeoutSeconds  int    `yaml:"read_timeout_seconds"`
+	WriteTimeoutSeconds int    `yaml:"write_timeout_seconds"`
 }
 
 type LoggerConfig struct {
@@ -44,9 +48,19 @@ func (c *Config) Validate() error {
 	if err != nil || portNumber < 1 || portNumber > 65535 {
 		return fmt.Errorf("invalid server port: %s", port)
 	}
-
 	if c.Server.MaxConnections <= 0 {
 		return fmt.Errorf("max_connections must be greater than zero")
+	}
+	if c.Server.MaxPayloadBytes < 256 || c.Server.MaxPayloadBytes > protocol.AbsoluteMaxPayloadSize {
+		return fmt.Errorf("max_payload_bytes must be between 256 and %d", protocol.AbsoluteMaxPayloadSize)
+	}
+
+	if c.Server.ReadTimeoutSeconds < 1 || c.Server.ReadTimeoutSeconds > 3600 {
+		return fmt.Errorf("read_timeout_seconds must be between 1 and 3600")
+	}
+
+	if c.Server.WriteTimeoutSeconds < 1 || c.Server.WriteTimeoutSeconds > 3600 {
+		return fmt.Errorf("write_timeout_seconds must be between 1 and 3600")
 	}
 
 	switch c.Logging.Level {
@@ -75,8 +89,11 @@ func Load(path string) (*Config, error) {
 			ID: "broker-1",
 		},
 		Server: ServerConfig{
-			Address:        "127.0.0.1:7331",
-			MaxConnections: 1000,
+			Address:             "127.0.0.1:7331",
+			MaxConnections:      1000,
+			MaxPayloadBytes:     protocol.DefaultMaxPaylaodSize,
+			ReadTimeoutSeconds:  30,
+			WriteTimeoutSeconds: 30,
 		},
 		Logging: LoggerConfig{
 			Level:  "info",
