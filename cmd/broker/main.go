@@ -52,7 +52,11 @@ func run() error {
 		return fmt.Errorf("start TCP listener: %w", err)
 	}
 
-	tcpServer := server.New(log, cfg.Server.MaxConnections)
+	tcpServer, err := server.New(log, cfg.Server)
+	if err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("initiliaze TCP server: %w", err)
+	}
 	if err := tcpServer.Serve(ctx, listener); err != nil {
 		return err
 	}

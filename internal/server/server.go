@@ -3,38 +3,43 @@ package server
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"sync"
+	"time"
+
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
+	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
 type Server struct {
 	logger         *slog.Logger
 	maxConnections int
+	maxPayloadSize uint32
+	readTimeout    time.Duration
+	writeTimeout   time.Duration
+	codec          *protocol.Codec
 }
 
-func New(logger *slog.Logger, maxConnections int) *Server {
+func New(logger *slog.Logger, cfg config.ServerConfig) (*Server, error) {
+	if cfg.MaxConnections <= 0 || cfg.MaxPayloadBytes < 256 || cfg.ReadTimeoutSeconds <= 0 ||
+		cfg.ReadTimeoutSeconds > 3600 || cfg.WriteTimeoutSeconds <= 0 || cfg.WriteTimeoutSeconds > 3600 {
+		return nil, fmt.Errorf("invalid server configuration")
+	}
+
+	codec, err := protocol.NewCodec(cfg.MaxPayloadBytes)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Server{
 		logger:         logger,
-		maxConnections: maxConnections,
-	}
-}
-
-func (s *Server) handleConnection(conn net.Conn) {
-	bytesTransformed, err := io.Copy(conn, conn)
-
-	if err != nil {
-		s.logger.Debug("connection ended", "remote _address", conn.LocalAddr().String(),
-			"error", err,
-		)
-	}
-
-	s.logger.Debug(
-		"connection processed",
-		"remote_address", conn.RemoteAddr().String(),
-		"bytes_transformed", bytesTransformed,
-	)
+		maxConnections: cfg.MaxConnections,
+		maxPayloadSize: cfg.MaxPayloadBytes,
+		readTimeout:    time.Duration(cfg.ReadTimeoutSeconds) * time.Second,
+		writeTimeout:   time.Duration(cfg.WriteTimeoutSeconds) * time.Second,
+		codec:          codec,
+	}, nil
 }
 
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
