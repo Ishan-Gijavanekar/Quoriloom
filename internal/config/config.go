@@ -29,9 +29,10 @@ type LoggerConfig struct {
 }
 
 type Config struct {
-	Broker  BrokerConfig `yaml:"broker"`
-	Server  ServerConfig `yaml:"server"`
-	Logging LoggerConfig `yaml:"logging"`
+	Broker    BrokerConfig    `yaml:"broker"`
+	Server    ServerConfig    `yaml:"server"`
+	Logging   LoggerConfig    `yaml:"logging"`
+	Messaging MessagingConfig `yaml:"messaging"`
 }
 
 func (c *Config) Validate() error {
@@ -61,6 +62,10 @@ func (c *Config) Validate() error {
 
 	if c.Server.WriteTimeoutSeconds < 1 || c.Server.WriteTimeoutSeconds > 3600 {
 		return fmt.Errorf("write_timeout_seconds must be between 1 and 3600")
+	}
+
+	if err := c.Messaging.Limits().Validate(); err != nil {
+		return fmt.Errorf("Invalid messaging configuration: %w", err)
 	}
 
 	switch c.Logging.Level {
@@ -99,6 +104,7 @@ func Load(path string) (*Config, error) {
 			Level:  "info",
 			Format: "text",
 		},
+		Messaging: DefaultMessagingConfig(),
 	}
 
 	decoder := yaml.NewDecoder(file)

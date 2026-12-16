@@ -77,7 +77,7 @@ func validName(name string, limit int) bool {
 	return true
 }
 
-func validateTopic(name string) error {
+func ValidateTopic(name string) error {
 	if !validName(name, MaxTopicName) {
 		return fmt.Errorf("%s: invalid topic name", name)
 	}
@@ -211,7 +211,7 @@ func (p *parser) data() MessageData {
 }
 
 func EncodeTopic(name string) ([]byte, error) {
-	if err := validateTopic(name); err != nil {
+	if err := ValidateTopic(name); err != nil {
 		return nil, err
 	}
 	return appendShort(nil, []byte(name)), nil
@@ -223,7 +223,7 @@ func DecodeTopic(b []byte) (string, error) {
 	if !p.done() {
 		return "", ErrInvalidMessagingPayload
 	}
-	return name, validateTopic(name)
+	return name, ValidateTopic(name)
 }
 
 func EncodePublish(r PublishRequest) ([]byte, error) {
@@ -248,7 +248,7 @@ func DecodePublish(b []byte) (PublishRequest, error) {
 	if !p.done() {
 		return PublishRequest{}, ErrInvalidMessagingPayload
 	}
-	if err := validateTopic(r.Topic); err != nil {
+	if err := ValidateTopic(r.Topic); err != nil {
 		return PublishRequest{}, err
 	}
 	if err := ValidateData(r.Data); err != nil {
@@ -309,7 +309,7 @@ func DecodeFetch(b []byte) (*Message, error) {
 }
 
 func EncodeListRequest(r ListRequest) ([]byte, error) {
-	if r.Limit == 0 || r.Limit > MaxListPage || (r.After != "" && validateTopic(r.After) != nil) {
+	if r.Limit == 0 || r.Limit > MaxListPage || (r.After != "" && ValidateTopic(r.After) != nil) {
 		return nil, ErrInvalidMessagingPayload
 	}
 	return binary.BigEndian.AppendUint16(appendShort(nil, []byte(r.After)), r.Limit), nil
@@ -357,7 +357,7 @@ func DecodeTopicPage(b []byte) (TopicPage, error) {
 
 	for i := 0; i < count; i++ {
 		name := string(p.short(MaxTopicName))
-		if validateTopic(name) != nil || (i > 0 && name <= page.Names[i-1]) {
+		if ValidateTopic(name) != nil || (i > 0 && name <= page.Names[i-1]) {
 			page.Names = append(page.Names, name)
 		}
 	}

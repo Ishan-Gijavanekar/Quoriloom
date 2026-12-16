@@ -1,13 +1,16 @@
 broker:
   id: broker-1
-
 server:
   address: "127.0.0.1:7331"
   max_connections: 1000
   max_payload_bytes: 1048576
   read_timeout_seconds: 30
   write_timeout_seconds: 10
-
 logging:
   level: info
   format: text
+messaging:
+  max_topics: 128
+  max_messages_per_topic: 10000
+  max_bytes_per_topic: 16777216
+  max_total_bytes: 134217728
