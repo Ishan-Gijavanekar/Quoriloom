@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
@@ -19,9 +20,14 @@ type Server struct {
 	readTimeout    time.Duration
 	writeTimeout   time.Duration
 	codec          *protocol.Codec
+	engine         *broker.Broker
 }
 
-func New(logger *slog.Logger, cfg config.ServerConfig) (*Server, error) {
+func New(logger *slog.Logger, cfg config.ServerConfig, engine *broker.Broker) (*Server, error) {
+	if engine == nil || engine.MaxPayload() != cfg.MaxPayloadBytes {
+		return nil, fmt.Errorf("invalid broker engine or mismatched payload limit")
+	}
+
 	if cfg.MaxConnections <= 0 || cfg.MaxPayloadBytes < 256 || cfg.ReadTimeoutSeconds <= 0 ||
 		cfg.ReadTimeoutSeconds > 3600 || cfg.WriteTimeoutSeconds <= 0 || cfg.WriteTimeoutSeconds > 3600 {
 		return nil, fmt.Errorf("invalid server configuration")
@@ -39,6 +45,7 @@ func New(logger *slog.Logger, cfg config.ServerConfig) (*Server, error) {
 		readTimeout:    time.Duration(cfg.ReadTimeoutSeconds) * time.Second,
 		writeTimeout:   time.Duration(cfg.WriteTimeoutSeconds) * time.Second,
 		codec:          codec,
+		engine:         engine,
 	}, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
@@ -27,7 +28,12 @@ func startTestServer(t *testing.T) string {
 		WriteTimeoutSeconds: 5,
 	}
 
-	srv, err := New(logger, cfg)
+	engine, err := broker.New(broker.DefaultLimits(), cfg.MaxPayloadBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := New(logger, cfg, engine)
 	if err != nil {
 		t.Fatal(err)
 	}

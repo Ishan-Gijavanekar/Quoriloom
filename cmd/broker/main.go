@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/logger"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/server"
@@ -52,7 +53,13 @@ func run() error {
 		return fmt.Errorf("start TCP listener: %w", err)
 	}
 
-	tcpServer, err := server.New(log, cfg.Server)
+	engine, err := broker.New(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes)
+	if err != nil {
+		_ = listener.Close()
+		return fmt.Errorf("initialize message broker: %w", err)
+	}
+
+	tcpServer, err := server.New(log, cfg.Server, engine)
 	if err != nil {
 		_ = listener.Close()
 		return fmt.Errorf("initiliaze TCP server: %w", err)
