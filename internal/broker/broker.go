@@ -41,7 +41,7 @@ func DefaultLimits() Limits {
 
 func (l Limits) Validate() error {
 	if l.MaxTopics < 1 || l.MaxTopics > 10000 || l.MaxMessagesPerTopic < 1 || l.MaxMessagesPerTopic > 1000000 ||
-		l.MaxMessagesPerTopic < 256 || l.MaxTotalBytes < l.MaxBytesPerTopic {
+		l.MaxBytesPerTopic < 256 || l.MaxTotalBytes < l.MaxBytesPerTopic {
 		return fmt.Errorf("Invalid messaging limits")
 	}
 	return nil
@@ -83,7 +83,7 @@ func (b *Broker) CreateTopic(name string) error {
 	if _, ok := b.topics[name]; ok {
 		return ErrTopicExsists
 	}
-	if len(b.topics) > b.Limits.MaxTopics {
+	if len(b.topics) >= b.Limits.MaxTopics {
 		return ErrTopicLimit
 	}
 	b.topics[name] = &topic.Topic{}
@@ -125,7 +125,7 @@ func (b *Broker) ListTopics(r protocol.ListRequest) (protocol.TopicPage, error) 
 	page := protocol.TopicPage{}
 	size := 3
 	for _, name := range names {
-		if len(page.Names) > int(r.Limit) || size+2+len(name) > int(b.maxPayload) {
+		if len(page.Names) >= int(r.Limit) || size+2+len(name) > int(b.maxPayload) {
 			page.More = true
 			break
 		}
@@ -156,10 +156,10 @@ func (b *Broker) Publish(r protocol.PublishRequest) (protocol.Receipt, error) {
 	if !ok {
 		return protocol.Receipt{}, ErrTopicNotFOund
 	}
-	if t.Queue.Len() > b.Limits.MaxMessagesPerTopic || cost > b.Limits.MaxBytesPerTopic-t.Queue.Bytes() {
+	if t.Queue.Len() >= b.Limits.MaxMessagesPerTopic || cost > b.Limits.MaxBytesPerTopic-t.Queue.Bytes() {
 		return protocol.Receipt{}, ErrQueueFull
 	}
-	if cost > b.Limits.MaxBytesPerTopic-b.totalBytes {
+	if cost > b.Limits.MaxTotalBytes-b.totalBytes {
 		return protocol.Receipt{}, ErrBrokerFull
 	}
 	if t.NextSequence == math.MaxInt64 {

@@ -201,7 +201,7 @@ func TestProtocolSession(t *testing.T) {
 	// Unsupported operation.
 	response = exchange(
 		4,
-		protocol.OpPublish,
+		protocol.Opcode(255),
 		nil,
 	)
 

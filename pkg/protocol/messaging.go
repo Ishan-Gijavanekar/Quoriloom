@@ -69,7 +69,7 @@ func validName(name string, limit int) bool {
 		return false
 	}
 	for _, b := range []byte(name) {
-		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b >= '9' || b == '.' || b == '_' || b == '-') {
+		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '.' || b == '_' || b == '-') {
 			return false
 		}
 	}
@@ -165,7 +165,7 @@ func (p *parser) u32() uint32 {
 }
 
 func (p *parser) u64() uint64 {
-	b := p.take(4)
+	b := p.take(8)
 	if b == nil {
 		return 0
 	}
@@ -358,8 +358,9 @@ func DecodeTopicPage(b []byte) (TopicPage, error) {
 	for i := 0; i < count; i++ {
 		name := string(p.short(MaxTopicName))
 		if ValidateTopic(name) != nil || (i > 0 && name <= page.Names[i-1]) {
-			page.Names = append(page.Names, name)
+			return TopicPage{}, ErrInvalidMessagingPayload
 		}
+		page.Names = append(page.Names, name)
 	}
 	if !p.done() {
 		return TopicPage{}, ErrInvalidMessagingPayload

@@ -13,7 +13,7 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 	switch r.Opcode {
 	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpFetch:
 		var name string
-		name, err := protocol.DecodeTopic(r.Payload)
+		name, err = protocol.DecodeTopic(r.Payload)
 		if err == nil {
 			switch r.Opcode {
 			case protocol.OpCreateTopic:
@@ -22,18 +22,18 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 				err = s.engine.DeleteTopic(name)
 			case protocol.OpFetch:
 				var m *protocol.Message
-				m, err := s.engine.Fetch(name)
-				if err != nil {
+				m, err = s.engine.Fetch(name)
+				if err == nil {
 					payload = protocol.EncodeFetch(m)
 				}
 			}
 		}
 	case protocol.OpPublish:
 		var req protocol.PublishRequest
-		req, err := protocol.DecodePublish(r.Payload)
+		req, err = protocol.DecodePublish(r.Payload)
 		if err == nil {
 			var receipt protocol.Receipt
-			receipt, err := s.engine.Publish(req)
+			receipt, err = s.engine.Publish(req)
 			if err == nil {
 				payload = protocol.EncodeReceipt(receipt)
 			}
@@ -49,7 +49,7 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 			}
 		}
 	default:
-		protocol.NewErrorResponse(r, protocol.CodeUnknownOperation, "operation is not allowed")
+		return protocol.NewErrorResponse(r, protocol.CodeUnknownOperation, "operation is not allowed")
 	}
 	if err != nil {
 		return s.messagingError(r, err)

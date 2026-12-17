@@ -65,3 +65,24 @@ func TestInvalidConfiguration(t *testing.T) {
 		t.Fatal("expected configuration validation error")
 	}
 }
+
+func TestMessagingDefaultsAndValidation(t *testing.T) {
+	t.Setenv("QUORILOOM_LISTEN_ADDRESS", "")
+	path := filepath.Join(t.TempDir(), "broker.yaml")
+	if err := os.WriteFile(path, []byte("broker:\n  id: test-broker\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Messaging != DefaultMessagingConfig() {
+		t.Fatal("incorrect messaging defaults")
+	}
+	if err := os.WriteFile(path, []byte("messaging:\n  max_topics: 0\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err == nil {
+		t.Fatal("invalid messaging limits accepted")
+	}
+}

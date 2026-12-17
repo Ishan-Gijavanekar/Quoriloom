@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/server"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
@@ -22,14 +23,21 @@ func TestClientIntegration(t *testing.T) {
 		slog.NewTextHandler(io.Discard, nil),
 	)
 
+	cfg := config.ServerConfig{
+		MaxConnections:      10,
+		MaxPayloadBytes:     1024,
+		ReadTimeoutSeconds:  5,
+		WriteTimeoutSeconds: 5,
+	}
+	engine, err := broker.New(broker.DefaultLimits(), cfg.MaxPayloadBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	srv, err := server.New(
 		logger,
-		config.ServerConfig{
-			MaxConnections:      10,
-			MaxPayloadBytes:     1024,
-			ReadTimeoutSeconds:  5,
-			WriteTimeoutSeconds: 5,
-		},
+		cfg,
+		engine,
 	)
 	if err != nil {
 		t.Fatal(err)

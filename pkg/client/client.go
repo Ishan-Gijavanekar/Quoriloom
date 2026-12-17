@@ -77,7 +77,7 @@ func (c *Client) handshake() error {
 func (c *Client) Ping() error {
 	response, err := c.request(protocol.OpPing, nil)
 	if err != nil {
-		return nil
+		return err
 	}
 	if string(response.Payload) != "PONG" {
 		_ = c.Close()
@@ -168,7 +168,7 @@ func (c *Client) requestLocked(opcode protocol.Opcode, payload []byte) (*protoco
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 
-	if !response.IsResponse() || response.RequestID != requestID || request.Opcode != opcode {
+	if !response.IsResponse() || response.RequestID != requestID || response.Opcode != opcode {
 		_ = c.closeLocked()
 		return nil, fmt.Errorf("invalid or mismatched broker response")
 	}

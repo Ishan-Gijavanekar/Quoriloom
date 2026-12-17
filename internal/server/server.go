@@ -110,7 +110,7 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 			"active connections", activeConnections,
 		)
 
-		wg.Add(5)
+		wg.Add(1)
 
 		go func(conn net.Conn) {
 			defer wg.Done()
