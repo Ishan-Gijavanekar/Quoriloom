@@ -39,7 +39,7 @@ func (e *RemoteError) Error() string {
 }
 
 func NewErrorResponse(request *Frame, code ErrorCode, message string) *Frame {
-	payload := make([]byte, 2*len(message))
+	payload := make([]byte, 2+len(message))
 	binary.BigEndian.PutUint16(payload[:2], uint16(code))
 
 	copy(payload[2:], message)

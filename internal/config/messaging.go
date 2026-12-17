@@ -14,7 +14,7 @@ func DefaultMessagingConfig() MessagingConfig {
 	return MessagingConfig{
 		MaxTopics:           l.MaxTopics,
 		MaxMessagesPerTopic: l.MaxMessagesPerTopic,
-		MaxBytesPerTopic:    l.MaxTotalBytes,
+		MaxBytesPerTopic:    l.MaxBytesPerTopic,
 		MaxTotalBytes:       l.MaxTotalBytes,
 	}
 }
