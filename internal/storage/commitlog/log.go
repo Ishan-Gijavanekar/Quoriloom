@@ -78,7 +78,7 @@ func Open(dir string, max uint32, segmentBytes int64, stride uint64) (*Log, erro
 		stride:       stride,
 	}
 	for _, e := range entries {
-		if e.Name() == "cursor.meta" || e.Name() == "cursor.tmp" {
+		if e.Name() == "cursor.meta" || e.Name() == "cursor.tmp" || e.Name() == "delivary.meta" || e.Name() == "delivary.meta.tmp" || (e.Name() == "dlq" && e.IsDir()) {
 			continue
 		}
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".log") {

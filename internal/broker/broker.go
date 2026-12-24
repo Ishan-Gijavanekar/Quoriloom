@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/dlq"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/record"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage/commitlog"
@@ -37,18 +39,21 @@ type storedTopic struct {
 	dir    string
 	log    *commitlog.Log
 	cursor int64
+	state  delivary.State
+	dead   *dlq.Store
 }
 
 type Broker struct {
-	mu         sync.Mutex
-	topics     map[string]*storedTopic
-	limits     Limits
-	totalBytes int64
-	maxPayload uint32
-	options    storage.Options
-	lock       *os.File
-	failed     error
-	closed     bool
+	mu              sync.Mutex
+	topics          map[string]*storedTopic
+	limits          Limits
+	totalBytes      int64
+	maxPayload      uint32
+	options         storage.Options
+	delivaryOptions delivary.Options
+	lock            *os.File
+	failed          error
+	closed          bool
 }
 
 func Open(l Limits, max uint32, o storage.Options) (*Broker, error) {
@@ -81,6 +86,18 @@ func Open(l Limits, max uint32, o storage.Options) (*Broker, error) {
 		lock:       lock,
 	}
 	if err := b.recover(); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	for _, t := range b.topics {
+		if t.state.Status == delivary.InFlight {
+			if err = b.markFailure(t, time.Now(), "broker restarted"); err != nil {
+				_ = lock.Close()
+				return nil, err
+			}
+		}
+	}
+	if err = b.maintainDeliveries(time.Now()); err != nil {
 		_ = lock.Close()
 		return nil, err
 	}
@@ -136,10 +153,23 @@ func (b *Broker) recover() error {
 		if cursor < log.Start() || cursor > log.End() {
 			return fmt.Errorf("cursor outside for the retained log for %s", name)
 		}
+		state, err := delivary.Open(p, log.Start(), log.End())
+		if err != nil {
+			return fmt.Errorf("recover delivery state for %s: %w", name, err)
+		}
+		dead, err := dlq.Open(p, name, b.maxPayload)
+		if err != nil {
+			return err
+		}
+		if err = dead.ValidateCursor(state.Cursor, state.Status == delivary.DeadPending); err != nil {
+			return err
+		}
 		b.topics[name] = &storedTopic{
 			dir:    p,
 			log:    log,
 			cursor: int64(cursor),
+			state:  state,
+			dead:   dead,
 		}
 	}
 	return nil
@@ -204,12 +234,18 @@ func (b *Broker) CreateTopic(name string) error {
 	if _, err = commitlog.Create(temp, b.maxPayload, b.options.SegmentBytes, uint64(b.options.IndexStride)); err != nil {
 		return b.fail(err)
 	}
-
-	if err := metadata.SaveCursor(temp, 0); err != nil {
+	if err = delivary.Save(temp, delivary.Initial(0)); err != nil {
+		return b.fail(err)
+	}
+	if _, err = dlq.Open(temp, name, b.maxPayload); err != nil {
 		return b.fail(err)
 	}
 	path := b.path(name)
 	if err := os.Rename(temp, path); err != nil {
+		return b.fail(err)
+	}
+
+	if err = metadata.SyncDir(b.options.Directory); err != nil {
 		return b.fail(err)
 	}
 
@@ -218,9 +254,16 @@ func (b *Broker) CreateTopic(name string) error {
 		return b.fail(err)
 	}
 
+	dead, err := dlq.Open(path, name, b.maxPayload)
+	if err != nil {
+		return b.fail(err)
+	}
+
 	b.topics[name] = &storedTopic{
-		dir: path,
-		log: log,
+		dir:   path,
+		log:   log,
+		state: delivary.Initial(0),
+		dead:  dead,
 	}
 	return nil
 }
@@ -277,7 +320,9 @@ func (b *Broker) Maintain() error {
 	if err := b.ready(); err != nil {
 		return err
 	}
-
+	if err := b.maintainDeliveries(time.Now()); err != nil {
+		return err
+	}
 	return b.retain(time.Now())
 }
 
@@ -410,18 +455,15 @@ func (b *Broker) ReadAt(name string, offset uint64) (*protocol.Message, error) {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return nil, err
 	}
-
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.ready(); err != nil {
 		return nil, err
 	}
-
 	t, ok := b.topics[name]
 	if !ok {
 		return nil, ErrTopicNotFOund
 	}
-
 	m, err := t.log.Read(offset)
 	if errors.Is(err, commitlog.ErrOffsetOutOfRange) {
 		return nil, err
@@ -429,10 +471,8 @@ func (b *Broker) ReadAt(name string, offset uint64) (*protocol.Message, error) {
 	if err != nil {
 		return nil, b.fail(err)
 	}
-
 	return m, nil
 }
-
 func (b *Broker) Offsets(name string) (protocol.Offsets, error) {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return protocol.Offsets{}, err
