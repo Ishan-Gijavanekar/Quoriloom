@@ -14,3 +14,12 @@ messaging:
   max_messages_per_topic: 10000
   max_bytes_per_topic: 16777216
   max_total_bytes: 134217728
+storage:
+  directory: data
+  sync_mode: sync
+  segment_bytes: 4194304
+  index_stride: 64
+  retention_seconds: 86400
+  retention_bytes: 8388608
+  min_free_bytes: 67108864
+  maintenance_seconds: 30
