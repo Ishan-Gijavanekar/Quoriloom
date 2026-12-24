@@ -48,6 +48,27 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 				payload = protocol.EncodeTopicPage(page)
 			}
 		}
+	case protocol.OpReadAt:
+		var name string
+		var offset uint64
+		name, offset, err = protocol.DecodeReadAt(r.Payload)
+		if err == nil {
+			var m *protocol.Message
+			m, err = s.engine.ReadAt(name, offset)
+			if err == nil {
+				payload = protocol.EncodeFetch(m)
+			}
+		}
+	case protocol.OpOffsets:
+		var name string
+		name, err = protocol.DecodeTopic(r.Payload)
+		if err == nil {
+			var o protocol.Offsets
+			o, err := s.engine.Offsets(name)
+			if err == nil {
+				payload = protocol.EncodeOffsets(o)
+			}
+		}
 	default:
 		return protocol.NewErrorResponse(r, protocol.CodeUnknownOperation, "operation is not allowed")
 	}
@@ -86,6 +107,16 @@ func (s *Server) messagingError(r *protocol.Frame, err error) *protocol.Frame {
 	case errors.Is(err, broker.ErrTopicLimit):
 		code = protocol.CodeTopicLimit
 		text = err.Error()
+	case errors.Is(err, broker.ErrOffsetOutOfRange):
+		code = protocol.CodeOffsetOutOfRange
+		text = "offset out of range"
+	case errors.Is(err, broker.ErrLowDisk):
+		code = protocol.CodeLowDisk
+		text = "filesystem free-space reserve reached"
+	case errors.Is(err, broker.ErrStorageUnavailable), errors.Is(err, broker.ErrClosed):
+		code = protocol.CodeStorageUnavailable
+		text = "storage unavailable"
+		s.logger.Error("storage unavailable", "error", err)
 	default:
 		s.logger.Error("messaging operation failed", "error", err, "opcode", r.Opcode.String())
 	}

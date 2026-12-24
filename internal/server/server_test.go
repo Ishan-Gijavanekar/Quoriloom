@@ -11,6 +11,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
@@ -28,10 +29,25 @@ func startTestServer(t *testing.T) string {
 		WriteTimeoutSeconds: 5,
 	}
 
-	engine, err := broker.New(broker.DefaultLimits(), cfg.MaxPayloadBytes)
+	engine, err := broker.Open(
+		broker.DefaultLimits(),
+		cfg.MaxPayloadBytes,
+		storage.Options{
+			Directory:           t.TempDir(),
+			SyncMode:            "sync",
+			SegmentBytes:        int64(cfg.MaxPayloadBytes) + 20,
+			IndexStride:         4,
+			MaintenanceInterval: time.Second,
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := engine.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 
 	srv, err := New(logger, cfg, engine)
 	if err != nil {

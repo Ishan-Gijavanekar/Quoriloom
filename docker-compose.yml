@@ -3,26 +3,17 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-
     image: quoriloom:dev
     container_name: quoriloom-broker
-
     ports:
       - "127.0.0.1:7331:7331"
-
     environment:
       QUORILOOM_LISTEN_ADDRESS: "0.0.0.0:7331"
-
+      QUORILOOM_DATA_DIR: "/app/data/broker"
     volumes:
       - ./configs/broker.yaml:/app/configs/broker.yaml:ro
-
+      - quoriloom-data:/app/data
     restart: unless-stopped
-
-    stop_grace_period: 10s
-
-    networks:
-      - quoriloom-network
-
-networks:
-  quoriloom-network:
-    driver: bridge
+    stop_grace_period: 30s
+volumes:
+  quoriloom-data:

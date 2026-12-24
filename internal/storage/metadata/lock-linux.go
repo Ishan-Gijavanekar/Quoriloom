@@ -1,4 +1,4 @@
-//go:build Linux
+//go:build linux
 
 package metadata
 
@@ -33,7 +33,7 @@ func HasFreeSpace(path string, reserve, needed int64) (bool, error) {
 		return false, err
 	}
 	block := uint64(s.Bsize)
-	if bloxk == 0 {
+	if block == 0 {
 		return false, fmt.Errorf("invalid filesystem block size")
 	}
 	want := uint64(reserve) + uint64(needed)
@@ -42,5 +42,5 @@ func HasFreeSpace(path string, reserve, needed int64) (bool, error) {
 		blocks++
 	}
 
-	return uint64(s.Bavail) >= blovks, nil
+	return uint64(s.Bavail) >= blocks, nil
 }
