@@ -1,3 +1,5 @@
+//go:build linux
+
 package client_test
 
 import (
@@ -14,32 +16,58 @@ import (
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/server"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
-func startMessagingBroker(t *testing.T) (string, func()) {
+func startMessagingBroker(t *testing.T, dir string) (string, func()) {
 	t.Helper()
-	cfg := config.ServerConfig{MaxConnections: 10, MaxPayloadBytes: 1024, ReadTimeoutSeconds: 5, WriteTimeoutSeconds: 5}
-	engine, err := broker.New(broker.Limits{MaxTopics: 4, MaxMessagesPerTopic: 2, MaxBytesPerTopic: 2048, MaxTotalBytes: 4096}, cfg.MaxPayloadBytes)
+	cfg := config.ServerConfig{
+		MaxConnections:      10,
+		MaxPayloadBytes:     1024,
+		ReadTimeoutSeconds:  5,
+		WriteTimeoutSeconds: 5,
+	}
+	engine, err := broker.Open(broker.Limits{
+		MaxTopics:           4,
+		MaxMessagesPerTopic: 2,
+		MaxBytesPerTopic:    2048,
+		MaxTotalBytes:       4096,
+	}, cfg.MaxPayloadBytes, storage.Options{
+		Directory:           dir,
+		SyncMode:            "sync",
+		SegmentBytes:        1060,
+		IndexStride:         2,
+		MaintenanceInterval: time.Second,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	t.Cleanup(func() {
+		_ = engine.Close()
+	})
 	srv, err := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), cfg, engine)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ctx, listener) }()
+	go func() {
+		done <- srv.Serve(ctx, listener)
+	}()
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
 			cancel()
+
 			select {
 			case err := <-done:
 				if err != nil {
@@ -48,20 +76,29 @@ func startMessagingBroker(t *testing.T) (string, func()) {
 			case <-time.After(3 * time.Second):
 				t.Error("shutdown timed out")
 			}
+
+			if err := engine.Close(); err != nil {
+				t.Error(err)
+			}
 		})
 	}
 	t.Cleanup(stop)
 	return listener.Addr().String(), stop
 }
+
 func dialMessaging(t *testing.T, address string) *client.Client {
 	t.Helper()
 	c, err := client.Dial(address, 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
+
+	t.Cleanup(func() {
+		_ = c.Close()
+	})
 	return c
 }
+
 func assertRemoteCode(t *testing.T, err error, want protocol.ErrorCode) {
 	t.Helper()
 	var remote *protocol.RemoteError
@@ -69,19 +106,27 @@ func assertRemoteCode(t *testing.T, err error, want protocol.ErrorCode) {
 		t.Fatalf("want remote code %d, got %v", want, err)
 	}
 }
+
 func TestMessagingEndToEnd(t *testing.T) {
-	address, stop := startMessagingBroker(t)
+	dir := t.TempDir()
+	address, stop := startMessagingBroker(t, dir)
 	producer := dialMessaging(t, address)
 	consumer := dialMessaging(t, address)
 	if err := producer.CreateTopic("orders"); err != nil {
 		t.Fatal(err)
 	}
+
 	assertRemoteCode(t, producer.CreateTopic("orders"), protocol.CodeTopicExsists)
 	page, err := consumer.ListTopic("", 10)
 	if err != nil || len(page.Names) != 1 || page.Names[0] != "orders" || page.More {
 		t.Fatal(page, err)
 	}
-	data := protocol.MessageData{Key: []byte{0, 255}, Headers: []protocol.Header{{Name: "format", Value: []byte{0, 1}}}, Body: []byte{255, 0, 42}}
+
+	data := protocol.MessageData{
+		Key:     []byte{0, 255},
+		Headers: []protocol.Header{{Name: "format", Value: []byte{0, 1}}},
+		Body:    []byte{255, 0, 42},
+	}
 	receipt, err := producer.Publish("orders", data)
 	if err != nil {
 		t.Fatal(err)
@@ -89,17 +134,30 @@ func TestMessagingEndToEnd(t *testing.T) {
 	if _, err = producer.Publish("orders", protocol.MessageData{}); err != nil {
 		t.Fatal(err)
 	}
+
 	_, err = producer.Publish("orders", protocol.MessageData{})
 	assertRemoteCode(t, err, protocol.CodeQueueFull)
 	assertRemoteCode(t, producer.DeleteTopic("orders"), protocol.CodeTopicNotEmpty)
 	m, err := consumer.Fetch("orders")
-	if err != nil || m == nil || m.Receipt != receipt || !bytes.Equal(m.Data.Body, data.Body) || !bytes.Equal(m.Data.Key, data.Key) || len(m.Data.Headers) != 1 || m.Data.Headers[0].Name != "format" || !bytes.Equal(m.Data.Headers[0].Value, data.Headers[0].Value) {
+	if err != nil ||
+		m == nil ||
+		m.Receipt != receipt ||
+		!bytes.Equal(m.Data.Body, data.Body) ||
+		!bytes.Equal(m.Data.Key, data.Key) ||
+		len(m.Data.Headers) != 1 ||
+		m.Data.Headers[0].Name != "format" ||
+		!bytes.Equal(
+			m.Data.Headers[0].Value,
+			data.Headers[0].Value,
+		) {
 		t.Fatal("message mismatch", m, err)
 	}
+
 	m, err = consumer.Fetch("orders")
 	if err != nil || m == nil || m.Receipt.Sequence != 1 || len(m.Data.Body) != 0 {
 		t.Fatal("empty message mismatch", m, err)
 	}
+
 	m, err = consumer.Fetch("orders")
 	if err != nil || m != nil {
 		t.Fatal("empty queue mismatch", m, err)
@@ -107,43 +165,64 @@ func TestMessagingEndToEnd(t *testing.T) {
 	if err = producer.DeleteTopic("orders"); err != nil {
 		t.Fatal(err)
 	}
+
 	_, err = consumer.Fetch("orders")
 	assertRemoteCode(t, err, protocol.CodeTopicNotFound)
 	if err = producer.Ping(); err != nil {
 		t.Fatal(err)
 	}
-	if err = producer.CreateTopic("volatile"); err != nil {
+	if err = producer.CreateTopic("persistent"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = producer.Publish("volatile", data); err != nil {
+	if _, err = producer.Publish("persistent", data); err != nil {
 		t.Fatal(err)
 	}
+
 	stop()
-	restarted, _ := startMessagingBroker(t)
+	restarted, _ := startMessagingBroker(t, dir)
 	c := dialMessaging(t, restarted)
-	_, err = c.Fetch("volatile")
-	assertRemoteCode(t, err, protocol.CodeTopicNotFound)
+	m, err = c.Fetch("persistent")
+	if err != nil || m == nil || !bytes.Equal(m.Data.Body, data.Body) {
+		t.Fatal("restart lost message", m, err)
+	}
+
+	o, err := c.Offsets("persistent")
+	if err != nil || o.Cursor != 1 || o.End != 1 {
+		t.Fatal(o, err)
+	}
+
+	m, err = c.ReadAt("persistent", 0)
+	if err != nil || m == nil || !bytes.Equal(m.Data.Body, data.Body) {
+		t.Fatal(m, err)
+	}
+
+	_, err = c.ReadAt("persistent", 1)
+	assertRemoteCode(t, err, protocol.CodeOffsetOutOfRange)
 }
 
 func TestMalformedMessagingRequest(t *testing.T) {
-	address, _ := startMessagingBroker(t)
+	address, _ := startMessagingBroker(t, t.TempDir())
 	conn, err := net.DialTimeout("tcp", address, time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	defer conn.Close()
 	if err = conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
+
 	codec, err := protocol.NewCodec(1024)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	call := func(id uint32, op protocol.Opcode, p []byte) *protocol.Frame {
 		t.Helper()
 		if err := codec.WriteFrame(conn, protocol.NewRequest(op, id, p)); err != nil {
 			t.Fatal(err)
 		}
+
 		r, err := codec.ReadFrame(conn)
 		if err != nil {
 			t.Fatal(err)
@@ -151,15 +230,18 @@ func TestMalformedMessagingRequest(t *testing.T) {
 		if !r.IsResponse() || r.RequestID != id || r.Opcode != op {
 			t.Fatal("bad correlation")
 		}
+
 		return r
 	}
 	if r := call(1, protocol.OpHandshake, nil); r.IsError() {
 		t.Fatal("handshake failed")
 	}
+
 	r := call(2, protocol.OpPublish, []byte{255, 255})
 	if !r.IsError() {
 		t.Fatal("malformed request accepted")
 	}
+
 	remote, err := protocol.ParseRemoteError(r.Payload)
 	if err != nil || remote.Code != protocol.CodeInvalidPaylod {
 		t.Fatal(remote, err)

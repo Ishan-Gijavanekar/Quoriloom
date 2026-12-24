@@ -47,7 +47,7 @@ func SaveCursor(dir string, cursor uint64) error {
 		return closeErr
 	}
 
-	if err = os.Rename(tmp, filepath.Join("cursor.meta")); err != nil {
+	if err = os.Rename(tmp, filepath.Join(dir, "cursor.meta")); err != nil {
 		return err
 	}
 

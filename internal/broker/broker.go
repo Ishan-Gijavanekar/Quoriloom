@@ -205,7 +205,7 @@ func (b *Broker) CreateTopic(name string) error {
 		return b.fail(err)
 	}
 
-	if metadata.SaveCursor(temp, 0); err != nil {
+	if err := metadata.SaveCursor(temp, 0); err != nil {
 		return b.fail(err)
 	}
 	path := b.path(name)
@@ -363,7 +363,7 @@ func (b *Broker) Publish(r protocol.PublishRequest) (protocol.Receipt, error) {
 		return protocol.Receipt{}, ErrBrokerFull
 	}
 
-	if b.checkSpace(n + 4096); err != nil {
+	if err := b.checkSpace(n + 4096); err != nil {
 		return protocol.Receipt{}, err
 	}
 	if err := t.log.Append(m, encoded, b.options.SyncMode == "sync"); err != nil {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -23,51 +24,56 @@ func main() {
 	}
 }
 
-func run() error {
-	configPath := flag.String(
-		"config",
-		"configs/broker.yaml",
-		"path to broker configuration file",
-	)
-
+func run() (result error) {
+	path := flag.String("config", "configs/broker.yaml", "path to broker configuration file")
 	flag.Parse()
-
-	cfg, err := config.Load(*configPath)
+	cfg, err := config.Load(*path)
 	if err != nil {
-		return fmt.Errorf("load configuration: %w", err)
+		return fmt.Errorf("load config: %w", err)
 	}
 
-	log := logger.New(cfg.Logging).With(
-		"broker_id", cfg.Broker.ID,
-	)
+	log := logger.New(cfg.Logging).With("broker_id", cfg.Broker.ID)
 	slog.SetDefault(log)
-	log.Info("initializing quoriloom broker")
-
-	ctx, stop := signal.NotifyContext(
-		context.Background(), os.Interrupt, syscall.SIGTERM,
-	)
-	defer stop()
-
-	listener, err := net.Listen("tcp", cfg.Server.Address)
+	opts, err := cfg.Storage.Options(cfg.Server.MaxPayloadBytes)
 	if err != nil {
-		return fmt.Errorf("start TCP listener: %w", err)
-	}
-
-	engine, err := broker.New(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes)
-	if err != nil {
-		_ = listener.Close()
-		return fmt.Errorf("initialize message broker: %w", err)
-	}
-
-	tcpServer, err := server.New(log, cfg.Server, engine)
-	if err != nil {
-		_ = listener.Close()
-		return fmt.Errorf("initiliaze TCP server: %w", err)
-	}
-	if err := tcpServer.Serve(ctx, listener); err != nil {
 		return err
 	}
 
-	log.Info("broker shutdown completed")
-	return nil
+	engine, err := broker.Open(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes, opts)
+	if err != nil {
+		return fmt.Errorf("open storage: %w", err)
+	}
+
+	defer func() {
+		result = errors.Join(result, engine.Close())
+	}()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	listerner, err := net.Listen("tcp", cfg.Server.Address)
+	if err != nil {
+		return err
+	}
+
+	defer listerner.Close()
+
+	srv, err := server.New(log, cfg.Server, engine)
+	if err != nil {
+		return err
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		engine.RunMaintainance(ctx, func(err error) {
+			log.Error("storage maintanance failed", "error", err)
+		})
+	}()
+
+	log.Info("persistant broker initialized", "data_directory", opts.Directory, "sync_mode", opts.SyncMode)
+	err = srv.Serve(ctx, listerner)
+	stop()
+	<-done
+
+	return err
 }

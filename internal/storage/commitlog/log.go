@@ -256,7 +256,7 @@ func (l *Log) Append(m *protocol.Message, encoded []byte, durable bool) error {
 }
 
 func (l *Log) Read(offset uint64) (*protocol.Message, error) {
-	if offset < l.Start() || offset > l.End() {
+	if offset < l.Start() || offset >= l.End() {
 		return nil, ErrOffsetOutOfRange
 	}
 	i := sort.Search(len(l.segments), func(i int) bool {

@@ -33,6 +33,7 @@ type Config struct {
 	Server    ServerConfig    `yaml:"server"`
 	Logging   LoggerConfig    `yaml:"logging"`
 	Messaging MessagingConfig `yaml:"messaging"`
+	Storage   StorageConfig   `yaml:"stotage"`
 }
 
 func (c *Config) Validate() error {
@@ -79,6 +80,14 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("Invalid logging format: %s", c.Logging.Format)
 	}
 
+	opts, err := c.Storage.Options(c.Server.MaxPayloadBytes)
+	if err != nil {
+		return fmt.Errorf("invalid storage configuration: %w", err)
+	}
+	if opts.SegmentBytes > c.Messaging.MaxBytesPerTopic || opts.RetentionBytes > c.Messaging.MaxBytesPerTopic {
+		return fmt.Errorf("storage segment or retention target exceeds topic quota")
+	}
+
 	return nil
 }
 
@@ -105,6 +114,7 @@ func Load(path string) (*Config, error) {
 			Format: "text",
 		},
 		Messaging: DefaultMessagingConfig(),
+		Storage:   DefaultStorageConfig(),
 	}
 
 	decoder := yaml.NewDecoder(file)
@@ -115,6 +125,10 @@ func Load(path string) (*Config, error) {
 	}
 	if address := os.Getenv("QUORILOOM_LISTEN_ADDRESS"); address != "" {
 		cfg.Server.Address = address
+	}
+
+	if dir := os.Getenv("QUORILOOM_DATA_DIR"); dir != "" {
+		cfg.Storage.Directory = dir
 	}
 
 	if err := cfg.Validate(); err != nil {

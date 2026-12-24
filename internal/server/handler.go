@@ -87,7 +87,8 @@ func (s *Server) handleRequst(state *session, request *protocol.Frame) (*protoco
 			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "disconnect payload must be empty"), false
 		}
 		return protocol.NewResponse(request, nil), true
-	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpListTopics, protocol.OpPublish, protocol.OpFetch:
+	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpListTopics, protocol.OpPublish, protocol.OpFetch, protocol.OpReadAt,
+		protocol.OpOffsets:
 		return s.handleMessaging(request), false
 	default:
 		return protocol.NewErrorResponse(request, protocol.CodeUnknownOperation, "operation not supported"), false
