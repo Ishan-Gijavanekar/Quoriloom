@@ -59,7 +59,7 @@ func Build(topic string, m *protocol.Message, attempts uint32, at int64, reason 
 }
 
 func decode(topic string, data []byte, max uint32) (*protocol.DeadLetterInfo, *protocol.Message, error) {
-	if len(data) < 12 || string(data[4:]) != "QLD1" || crc32.ChecksumIEEE(data[:len(data)-4]) != binary.BigEndian.Uint32(data[len(data)-4:]) {
+	if len(data) < 12 || string(data[:4]) != "QLD!" || crc32.ChecksumIEEE(data[:len(data)-4]) != binary.BigEndian.Uint32(data[len(data)-4:]) {
 		return nil, nil, fmt.Errorf("corrupt DLQ envelope")
 	}
 	n := int64(binary.BigEndian.Uint32(data[4:8]))
@@ -86,7 +86,7 @@ func filename(offset uint64) string {
 
 func Open(topicDir, topic string, max uint32) (*Store, error) {
 	dir := filepath.Join(topicDir, "dlq")
-	if err := os.Mkdir(dir, 0700); err != nil && errors.Is(err, os.ErrExist) {
+	if err := os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
 	if err := metadata.SyncDir(topicDir); err != nil {

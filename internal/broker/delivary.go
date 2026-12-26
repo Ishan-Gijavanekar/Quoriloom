@@ -26,6 +26,7 @@ func (b *Broker) save(t *storedTopic, s delivary.State) error {
 		return b.fail(err)
 	}
 	t.state = s
+	t.cursor = int64(s.Cursor)
 	return nil
 }
 

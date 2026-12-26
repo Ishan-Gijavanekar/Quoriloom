@@ -146,16 +146,9 @@ func (b *Broker) recover() error {
 		if protocol.ValidateTopic(name) != nil || b.path(name) != p {
 			return fmt.Errorf("invalid shared topic %s", n)
 		}
-		cursor, err := metadata.LoadCursor(p)
-		if err != nil {
-			return fmt.Errorf("load cursor for %s %w", name, err)
-		}
 		log, err := commitlog.Open(p, b.maxPayload, b.options.SegmentBytes, uint64(b.options.IndexStride))
 		if err != nil {
 			return err
-		}
-		if cursor < log.Start() || cursor > log.End() {
-			return fmt.Errorf("cursor outside for the retained log for %s", name)
 		}
 		state, err := delivary.Open(p, log.Start(), log.End())
 		if err != nil {
@@ -171,7 +164,7 @@ func (b *Broker) recover() error {
 		b.topics[name] = &storedTopic{
 			dir:    p,
 			log:    log,
-			cursor: int64(cursor),
+			cursor: int64(state.Cursor),
 			state:  state,
 			dead:   dead,
 		}
@@ -228,7 +221,7 @@ func (b *Broker) CreateTopic(name string) error {
 		return ErrTopicLimit
 	}
 	if err := b.checkSpace(4096); err != nil {
-		return nil
+		return err
 	}
 
 	temp, err := os.MkdirTemp(b.options.Directory, ".pending")
@@ -287,7 +280,7 @@ func (b *Broker) DeleteTopic(name string) error {
 	if !ok {
 		return ErrTopicNotEmpty
 	}
-	if t.cursor != int64(t.log.End()) {
+	if t.cursor != int64(t.log.End()) || t.dead.Bytes() != 0 {
 		return ErrTopicNotEmpty
 	}
 

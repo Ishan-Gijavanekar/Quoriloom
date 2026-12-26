@@ -110,14 +110,14 @@ func Save(dir string, s State) error {
 func load(dir string) (State, error) {
 	f, err := os.Open(filepath.Join(dir, "delivary.meta"))
 	if err != nil {
-		return State{}, nil
+		return State{}, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxStateBytes+1))
 	if err != nil {
 		return State{}, err
 	}
-	if len(data) < 0 || len(data) > maxStateBytes || string(data[:4]) != "QLD1" || crc32.ChecksumIEEE(data[:len(data)-4]) !=
+	if len(data) < 8 || len(data) > maxStateBytes || string(data[:4]) != "QLD1" || crc32.ChecksumIEEE(data[:len(data)-4]) !=
 		binary.BigEndian.Uint32(data[len(data)-4:]) {
 		return State{}, fmt.Errorf("corrupt delivary data")
 	}
@@ -128,8 +128,8 @@ func load(dir string) (State, error) {
 	if err := dec.Decode(&s); err != nil {
 		return State{}, err
 	}
-	if err := dec.Decode(new(any)); err != nil {
-		return State{}, err
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return State{}, fmt.Errorf("invalid trailing delivary data: %v", err)
 	}
 	return s, nil
 }

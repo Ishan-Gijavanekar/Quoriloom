@@ -59,7 +59,7 @@ func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame
 		name, err = protocol.DecodeTopic(r.Payload)
 		if err == nil {
 			var o protocol.Offsets
-			o, err := s.engine.Offsets(name)
+			o, err = s.engine.Offsets(name)
 			if err == nil {
 				payload = protocol.EncodeOffsets(o)
 			}
@@ -68,7 +68,7 @@ func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame
 		err = broker.ErrManualAck
 	case protocol.OpClaim:
 		var name string
-		name, err := protocol.DecodeTopic(r.Payload)
+		name, err = protocol.DecodeTopic(r.Payload)
 		if err == nil {
 			var lease *protocol.Lease
 			lease, err = s.engine.Claim(owner, name)
@@ -78,7 +78,7 @@ func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame
 		}
 	case protocol.OpReadDelivary, protocol.OpAck:
 		var ref protocol.DelivaryRef
-		ref, err := protocol.DecodeDelivaryRef(r.Payload)
+		ref, err = protocol.DecodeDelivaryRef(r.Payload)
 		if err == nil {
 			if r.Opcode == protocol.OpAck {
 				err = s.engine.Ack(owner, ref)
@@ -93,23 +93,24 @@ func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame
 	case protocol.OpNack:
 		var ref protocol.DelivaryRef
 		var reason string
-		ref, reason, err := protocol.DecodeNack(r.Payload)
+		ref, reason, err = protocol.DecodeNack(r.Payload)
 		if err == nil {
 			err = s.engine.Nack(owner, ref, reason)
 		}
 	case protocol.OpDLQNext, protocol.OpDLQRead:
 		var name string
 		var offset uint64
+		name, offset, err = protocol.DecodeReadAt(r.Payload)
 		if err == nil {
 			if r.Opcode == protocol.OpDLQNext {
 				var info *protocol.DeadLetterInfo
-				info, err := s.engine.DLQNext(name, offset)
+				info, err = s.engine.DLQNext(name, offset)
 				if err == nil {
 					payload = protocol.EncodeDeadLetterInfo(info)
 				}
 			} else {
 				var m *protocol.Message
-				m, err := s.engine.DLQRead(name, offset)
+				m, err = s.engine.DLQRead(name, offset)
 				if err == nil {
 					payload = protocol.EncodeFetch(m)
 				}
