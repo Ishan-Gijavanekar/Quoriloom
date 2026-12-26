@@ -4,7 +4,7 @@ server:
   address: "127.0.0.1:7331"
   max_connections: 1000
   max_payload_bytes: 1048576
-  read_timeout_seconds: 30
+  read_timeout_seconds: 90
   write_timeout_seconds: 10
 logging:
   level: info
@@ -23,3 +23,14 @@ storage:
   retention_bytes: 8388608
   min_free_bytes: 67108864
   maintenance_seconds: 30
+delivery:
+  visibility_ms: 30000
+  max_in_flight: 128
+  max_per_connection: 8
+  scan_interval_ms: 1000
+  max_attempts: 3
+  retry_base_ms: 1000
+  retry_max_ms: 30000
+  jitter_pct: 20
+  max_dlq_bytes_per_topic: 16777216
+  max_dlq_total_bytes: 134217728

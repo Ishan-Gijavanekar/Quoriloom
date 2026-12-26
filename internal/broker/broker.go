@@ -56,7 +56,7 @@ type Broker struct {
 	closed          bool
 }
 
-func Open(l Limits, max uint32, o storage.Options) (*Broker, error) {
+func Open(l Limits, max uint32, o storage.Options, d delivary.Options) (*Broker, error) {
 	if err := l.Validate(); err != nil {
 		return nil, err
 	}
@@ -64,6 +64,9 @@ func Open(l Limits, max uint32, o storage.Options) (*Broker, error) {
 		return nil, protocol.ErrInvalidPayloadLimit
 	}
 	if err := o.Validate(max); err != nil {
+		return nil, err
+	}
+	if err := d.Validate(); err != nil {
 		return nil, err
 	}
 	if o.SegmentBytes > l.MaxBytesPerTopic || o.RetentionBytes > l.MaxBytesPerTopic {
@@ -79,11 +82,12 @@ func Open(l Limits, max uint32, o storage.Options) (*Broker, error) {
 		return nil, err
 	}
 	b := &Broker{
-		topics:     make(map[string]*storedTopic),
-		limits:     l,
-		maxPayload: max,
-		options:    o,
-		lock:       lock,
+		topics:          make(map[string]*storedTopic),
+		limits:          l,
+		maxPayload:      max,
+		options:         o,
+		delivaryOptions: d,
+		lock:            lock,
 	}
 	if err := b.recover(); err != nil {
 		_ = lock.Close()

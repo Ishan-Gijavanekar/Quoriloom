@@ -1,3 +1,5 @@
+//go:build linux
+
 package server
 
 import (
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
@@ -39,6 +42,7 @@ func startTestServer(t *testing.T) string {
 			IndexStride:         4,
 			MaintenanceInterval: time.Second,
 		},
+		delivary.DefaultOptions(),
 	)
 	if err != nil {
 		t.Fatal(err)
