@@ -39,7 +39,12 @@ func run() (result error) {
 		return err
 	}
 
-	engine, err := broker.Open(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes, opts)
+	delivaryOpts, err := cfg.Delivary.Options()
+	if err != nil {
+		return err
+	}
+
+	engine, err := broker.Open(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes, opts, delivaryOpts)
 	if err != nil {
 		return fmt.Errorf("open storage: %w", err)
 	}

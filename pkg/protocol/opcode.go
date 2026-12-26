@@ -63,6 +63,14 @@ func (op Opcode) String() string {
 		return "HEARTBEAT"
 	case OpMetadata:
 		return "METADATA"
+	case OpClaim:
+		return "CLAIM"
+	case OpReadDelivary:
+		return "READ_DELIVERY"
+	case OpDLQNext:
+		return "DLQ_NEXT"
+	case OpDLQRead:
+		return "DLQ_READ"
 	default:
 		return "UNKNOWN"
 	}

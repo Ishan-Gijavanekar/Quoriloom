@@ -34,6 +34,7 @@ type Config struct {
 	Logging   LoggerConfig    `yaml:"logging"`
 	Messaging MessagingConfig `yaml:"messaging"`
 	Storage   StorageConfig   `yaml:"stotage"`
+	Delivary  DelivaryConfig  `yaml:"delivary"`
 }
 
 func (c *Config) Validate() error {
@@ -88,6 +89,10 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("storage segment or retention target exceeds topic quota")
 	}
 
+	if _, err := c.Delivary.Options(); err != nil {
+		return fmt.Errorf("invalid delivary configuration: %w", err)
+	}
+
 	return nil
 }
 
@@ -115,6 +120,7 @@ func Load(path string) (*Config, error) {
 		},
 		Messaging: DefaultMessagingConfig(),
 		Storage:   DefaultStorageConfig(),
+		Delivary:  DefaultDelivaryConfig(),
 	}
 
 	decoder := yaml.NewDecoder(file)

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -12,11 +13,22 @@ import (
 
 type session struct {
 	handshaken bool
+	owner      protocol.DelivaryToken
 }
 
 func (s *Server) handleConnection(conn net.Conn) {
 	state := &session{}
 	log := s.logger.With("remote_address", conn.RemoteAddr().String())
+
+	if _, err := rand.Read(state.owner[:]); err != nil || state.owner == (protocol.DelivaryToken{}) {
+		log.Error("colud not initiliaze the delivary owner")
+		return
+	}
+	defer func() {
+		if err := s.engine.ReleaseOwner(state.owner); err != nil {
+			log.Error("release consumer delivaries", "owner", err)
+		}
+	}()
 
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(s.readTimeout)); err != nil {
@@ -88,8 +100,9 @@ func (s *Server) handleRequst(state *session, request *protocol.Frame) (*protoco
 		}
 		return protocol.NewResponse(request, nil), true
 	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpListTopics, protocol.OpPublish, protocol.OpFetch, protocol.OpReadAt,
-		protocol.OpOffsets:
-		return s.handleMessaging(request), false
+		protocol.OpOffsets, protocol.OpClaim, protocol.OpReadDelivary, protocol.OpAck, protocol.OpNack,
+		protocol.OpDLQNext, protocol.OpDLQRead:
+		return s.handleMessaging(state.owner, request), false
 	default:
 		return protocol.NewErrorResponse(request, protocol.CodeUnknownOperation, "operation not supported"), false
 	}

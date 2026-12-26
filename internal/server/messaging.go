@@ -4,14 +4,15 @@ import (
 	"errors"
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/dlq"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
-func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
+func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame) *protocol.Frame {
 	var payload []byte
 	var err error
 	switch r.Opcode {
-	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpFetch:
+	case protocol.OpCreateTopic, protocol.OpDeleteTopic:
 		var name string
 		name, err = protocol.DecodeTopic(r.Payload)
 		if err == nil {
@@ -20,12 +21,6 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 				err = s.engine.CreateTopic(name)
 			case protocol.OpDeleteTopic:
 				err = s.engine.DeleteTopic(name)
-			case protocol.OpFetch:
-				var m *protocol.Message
-				m, err = s.engine.Fetch(name)
-				if err == nil {
-					payload = protocol.EncodeFetch(m)
-				}
 			}
 		}
 	case protocol.OpPublish:
@@ -64,9 +59,61 @@ func (s *Server) handleMessaging(r *protocol.Frame) *protocol.Frame {
 		name, err = protocol.DecodeTopic(r.Payload)
 		if err == nil {
 			var o protocol.Offsets
-			o, err := s.engine.Offsets(name)
+			o, err = s.engine.Offsets(name)
 			if err == nil {
 				payload = protocol.EncodeOffsets(o)
+			}
+		}
+	case protocol.OpFetch:
+		err = broker.ErrManualAck
+	case protocol.OpClaim:
+		var name string
+		name, err = protocol.DecodeTopic(r.Payload)
+		if err == nil {
+			var lease *protocol.Lease
+			lease, err = s.engine.Claim(owner, name)
+			if err == nil {
+				payload = protocol.EncodeLease(lease)
+			}
+		}
+	case protocol.OpReadDelivary, protocol.OpAck:
+		var ref protocol.DelivaryRef
+		ref, err = protocol.DecodeDelivaryRef(r.Payload)
+		if err == nil {
+			if r.Opcode == protocol.OpAck {
+				err = s.engine.Ack(owner, ref)
+			} else {
+				var m *protocol.Message
+				m, err := s.engine.Readdelivary(owner, ref)
+				if err == nil {
+					payload = protocol.EncodeFetch(m)
+				}
+			}
+		}
+	case protocol.OpNack:
+		var ref protocol.DelivaryRef
+		var reason string
+		ref, reason, err = protocol.DecodeNack(r.Payload)
+		if err == nil {
+			err = s.engine.Nack(owner, ref, reason)
+		}
+	case protocol.OpDLQNext, protocol.OpDLQRead:
+		var name string
+		var offset uint64
+		name, offset, err = protocol.DecodeReadAt(r.Payload)
+		if err == nil {
+			if r.Opcode == protocol.OpDLQNext {
+				var info *protocol.DeadLetterInfo
+				info, err = s.engine.DLQNext(name, offset)
+				if err == nil {
+					payload = protocol.EncodeDeadLetterInfo(info)
+				}
+			} else {
+				var m *protocol.Message
+				m, err = s.engine.DLQRead(name, offset)
+				if err == nil {
+					payload = protocol.EncodeFetch(m)
+				}
 			}
 		}
 	default:
@@ -117,6 +164,21 @@ func (s *Server) messagingError(r *protocol.Frame, err error) *protocol.Frame {
 		code = protocol.CodeStorageUnavailable
 		text = "storage unavailable"
 		s.logger.Error("storage unavailable", "error", err)
+	case errors.Is(err, broker.ErrManualAck):
+		code = protocol.CodeManualAckRequired
+		text = err.Error()
+	case errors.Is(err, broker.ErrStaledelivary):
+		code = protocol.CodeStaleDelivery
+		text = err.Error()
+	case errors.Is(err, broker.ErrdelivaryCredit):
+		code = protocol.CodeDeliveryCredit
+		text = err.Error()
+	case errors.Is(err, broker.ErrDLQFull):
+		code = protocol.CodeDLQFull
+		text = err.Error()
+	case errors.Is(err, dlq.ErrNotFound):
+		code = protocol.CodeDLQNotFound
+		text = err.Error()
 	default:
 		s.logger.Error("messaging operation failed", "error", err, "opcode", r.Opcode.String())
 	}
