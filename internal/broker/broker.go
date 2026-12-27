@@ -323,7 +323,7 @@ func (b *Broker) Maintain() error {
 	return b.retain(time.Now())
 }
 
-func (b *Broker) RunMaintainance(ctx context.Context, report func(error)) {
+func (b *Broker) RunMaintenance(ctx context.Context, report func(error)) {
 	ticker := time.NewTicker(b.options.MaintenanceInterval)
 	defer ticker.Stop()
 

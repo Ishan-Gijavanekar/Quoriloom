@@ -39,7 +39,7 @@ func run() error {
 		return err
 	}
 	if d == nil {
-		fmt.Println("No eligible delivary")
+		fmt.Println("No eligible delivery")
 		return nil
 	}
 
@@ -51,7 +51,7 @@ func run() error {
 	case "nack":
 		err = c.Nack(d.Ref, "demonstartion processing failure")
 	case "abandon":
-		fmt.Println("Closing without ACK; broker schedules redelivary")
+		fmt.Println("Closing without ACK; broker schedules redelivery")
 		return nil
 	}
 	if err != nil {

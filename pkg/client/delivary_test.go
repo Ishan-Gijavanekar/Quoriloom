@@ -32,7 +32,7 @@ func receiveEventually(t *testing.T, c *client.Client, topic string) *client.Del
 
 func TestReliableDeliveryOverTCP(t *testing.T) {
 	options := delivary.DefaultOptions()
-	options.Visiblity = time.Second
+	options.Visibility = time.Second
 	options.ScanInterval = 10 * time.Millisecond
 	options.Retry.MaxAttempts = 2
 	options.Retry.Base = 20 * time.Millisecond
@@ -106,7 +106,7 @@ func TestReliableDeliveryOverTCP(t *testing.T) {
 
 func TestDisconnectOverTCP(t *testing.T) {
 	options := delivary.DefaultOptions()
-	options.Visiblity = 5 * time.Second
+	options.Visibility = 5 * time.Second
 	options.ScanInterval = 10 * time.Millisecond
 	options.Retry.Base = 20 * time.Millisecond
 	options.Retry.Max = 20 * time.Millisecond

@@ -8,7 +8,7 @@ const (
 	ChecksumSize = 4
 	MinFrameSize = HeaderSize + ChecksumSize
 
-	DefaultMaxPaylaodSize  = 1024 * 1024
+	DefaultMaxPayloadSize  = 1024 * 1024
 	AbsoluteMaxPayloadSize = 16 * 1024 * 1024
 )
 

@@ -100,7 +100,7 @@ func Save(dir string, s State) error {
 		return err
 	}
 	if len(body) > maxStateBytes-8 {
-		return fmt.Errorf("delivary state too large")
+		return fmt.Errorf("delivery state too large")
 	}
 	data := append([]byte("QLD1"), body...)
 	data = binary.BigEndian.AppendUint32(data, crc32.ChecksumIEEE(data))
@@ -119,7 +119,7 @@ func load(dir string) (State, error) {
 	}
 	if len(data) < 8 || len(data) > maxStateBytes || string(data[:4]) != "QLD1" || crc32.ChecksumIEEE(data[:len(data)-4]) !=
 		binary.BigEndian.Uint32(data[len(data)-4:]) {
-		return State{}, fmt.Errorf("corrupt delivary data")
+		return State{}, fmt.Errorf("corrupt delivery data")
 	}
 
 	var s State
@@ -129,7 +129,7 @@ func load(dir string) (State, error) {
 		return State{}, err
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
-		return State{}, fmt.Errorf("invalid trailing delivary data: %v", err)
+		return State{}, fmt.Errorf("invalid trailing delivery data: %v", err)
 	}
 	return s, nil
 }
@@ -139,7 +139,7 @@ func Open(dir string, start, end uint64) (State, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		cursor, err := metadata.LoadCursor(dir)
 		if err != nil {
-			return State{}, fmt.Errorf("missing delivary state ot legacy cursor: %w", err)
+			return State{}, fmt.Errorf("missing delivery state or legacy cursor: %w", err)
 		}
 		s = Initial(cursor)
 		if err = s.Validate(start, end); err != nil {

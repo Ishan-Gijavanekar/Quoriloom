@@ -31,7 +31,7 @@ func Dial(address string, timeout time.Duration) (*Client, error) {
 		return nil, fmt.Errorf("connect to broker: %w", err)
 	}
 
-	codec, err := protocol.NewCodec(protocol.DefaultMaxPaylaodSize)
+	codec, err := protocol.NewCodec(protocol.DefaultMaxPayloadSize)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -105,12 +105,12 @@ func (c *Client) Disconnect() error {
 		return nil
 	}
 
-	reponse, err := c.requestLocked(protocol.OpDisconnect, nil)
+	response, err := c.requestLocked(protocol.OpDisconnect, nil)
 	closedErr := c.closeLocked()
 	if err != nil {
 		return err
 	}
-	if len(reponse.Payload) != 0 {
+	if len(response.Payload) != 0 {
 		return protocol.ErrInvalidFrame
 	}
 

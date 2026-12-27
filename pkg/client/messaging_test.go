@@ -65,7 +65,7 @@ func startDeliveryServer(t *testing.T, dir string, options delivary.Options) (st
 	maintenanceDone := make(chan struct{})
 	go func() {
 		defer close(maintenanceDone)
-		engine.RunMaintainance(ctx, func(err error) {
+		engine.RunMaintenance(ctx, func(err error) {
 			t.Error(err)
 			cancel()
 		})

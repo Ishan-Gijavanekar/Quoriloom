@@ -13,7 +13,7 @@ func newTestCodec(t *testing.T) *Codec {
 	t.Helper()
 
 	codec, err := NewCodec(
-		DefaultMaxPaylaodSize,
+		DefaultMaxPayloadSize,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestInvalidFrames(t *testing.T) {
 			mutate: func(data []byte) []byte {
 				binary.BigEndian.PutUint32(
 					data[12:16],
-					DefaultMaxPaylaodSize+1,
+					DefaultMaxPayloadSize+1,
 				)
 				return data
 			},
