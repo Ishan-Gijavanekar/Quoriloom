@@ -46,6 +46,22 @@ logging:
 	}
 }
 
+func TestLoadCheckedInConfig(t *testing.T) {
+	t.Setenv("QUORILOOM_LISTEN_ADDRESS", "")
+	t.Setenv("QUORILOOM_DATA_DIR", "")
+
+	cfg, err := Load(filepath.Join("..", "..", "configs", "broker.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Storage.RetentionBytes != 8*1024*1024 || cfg.Storage.MaintenanceSeconds != 30 {
+		t.Fatal("storage configuration was not decoded")
+	}
+	if cfg.Delivary.VisibilityMS != 30000 || cfg.Delivary.MaxDLQBytes != 16*1024*1024 {
+		t.Fatal("delivery configuration was not decoded")
+	}
+}
+
 func TestInvalidConfiguration(t *testing.T) {
 	cfg := &Config{
 		Broker: BrokerConfig{

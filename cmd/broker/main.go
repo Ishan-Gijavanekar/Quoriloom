@@ -70,12 +70,12 @@ func run() (result error) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		engine.RunMaintainance(ctx, func(err error) {
+		engine.RunMaintenance(ctx, func(err error) {
 			log.Error("storage maintanance failed", "error", err)
 		})
 	}()
 
-	log.Info("persistant broker initialized", "data_directory", opts.Directory, "sync_mode", opts.SyncMode)
+	log.Info("persistent broker initialized", "data_directory", opts.Directory, "sync_mode", opts.SyncMode)
 	err = srv.Serve(ctx, listerner)
 	stop()
 	<-done

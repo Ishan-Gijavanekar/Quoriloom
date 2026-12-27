@@ -33,8 +33,8 @@ type Config struct {
 	Server    ServerConfig    `yaml:"server"`
 	Logging   LoggerConfig    `yaml:"logging"`
 	Messaging MessagingConfig `yaml:"messaging"`
-	Storage   StorageConfig   `yaml:"stotage"`
-	Delivary  DelivaryConfig  `yaml:"delivary"`
+	Storage   StorageConfig   `yaml:"storage"`
+	Delivary  DelivaryConfig  `yaml:"delivery"`
 }
 
 func (c *Config) Validate() error {
@@ -90,7 +90,7 @@ func (c *Config) Validate() error {
 	}
 
 	if _, err := c.Delivary.Options(); err != nil {
-		return fmt.Errorf("invalid delivary configuration: %w", err)
+		return fmt.Errorf("invalid delivery configuration: %w", err)
 	}
 
 	return nil
@@ -110,7 +110,7 @@ func Load(path string) (*Config, error) {
 		Server: ServerConfig{
 			Address:             "127.0.0.1:7331",
 			MaxConnections:      1000,
-			MaxPayloadBytes:     protocol.DefaultMaxPaylaodSize,
+			MaxPayloadBytes:     protocol.DefaultMaxPayloadSize,
 			ReadTimeoutSeconds:  30,
 			WriteTimeoutSeconds: 30,
 		},

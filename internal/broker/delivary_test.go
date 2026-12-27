@@ -20,7 +20,7 @@ import (
 
 func delivaryOptions() delivary.Options {
 	d := delivary.DefaultOptions()
-	d.Visiblity = 5 * time.Second
+	d.Visibility = 5 * time.Second
 	d.Retry.Base = 5 * time.Millisecond
 	d.Retry.Max = 10 * time.Millisecond
 	d.Retry.JitterPct = 0
@@ -86,7 +86,7 @@ func TestAckRetryOwnershipAndOrdering(t *testing.T) {
 	}
 	second := claim(t, b, bob, "orders")
 	if second.Offset != first.Offset || second.Token == first.Token {
-		t.Fatal("bad redelivary")
+		t.Fatal("bad redelivery")
 	}
 	if err := b.Ack(alice, first); !errors.Is(err, ErrStaledelivary) {
 		t.Fatal(err)
@@ -113,7 +113,7 @@ func TestAckRetryOwnershipAndOrdering(t *testing.T) {
 	}
 }
 
-func TestDisconnectAndRestartRedelivary(t *testing.T) {
+func TestDisconnectAndRestartRedelivery(t *testing.T) {
 	dir := t.TempDir()
 	d := delivaryOptions()
 	b := opendelivary(t, dir, d)

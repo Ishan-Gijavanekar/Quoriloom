@@ -8,7 +8,7 @@ import (
 )
 
 type Options struct {
-	Visiblity        time.Duration
+	Visibility       time.Duration
 	MaxInFlight      int
 	MaxPerConnection int
 	ScanInterval     time.Duration
@@ -19,7 +19,7 @@ type Options struct {
 
 func DefaultOptions() Options {
 	return Options{
-		Visiblity:        30 * time.Second,
+		Visibility:       30 * time.Second,
 		MaxInFlight:      128,
 		MaxPerConnection: 8,
 		ScanInterval:     time.Second,
@@ -35,10 +35,10 @@ func DefaultOptions() Options {
 }
 
 func (o Options) Validate() error {
-	if o.Visiblity < time.Millisecond || o.Visiblity > 24*time.Hour || o.MaxInFlight < 1 || o.MaxInFlight > 10000 ||
+	if o.Visibility < time.Millisecond || o.Visibility > 24*time.Hour || o.MaxInFlight < 1 || o.MaxInFlight > 10000 ||
 		o.MaxPerConnection < 1 || o.MaxPerConnection > o.MaxInFlight || o.ScanInterval < time.Millisecond || o.ScanInterval > time.Minute ||
 		o.MaxDLQBytes < 1 || o.MaxDLQTotalBytes < o.MaxDLQBytes {
-		return fmt.Errorf("invalid delivary options")
+		return fmt.Errorf("invalid delivery options")
 	}
 	return nil
 }

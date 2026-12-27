@@ -21,7 +21,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 	log := s.logger.With("remote_address", conn.RemoteAddr().String())
 
 	if _, err := rand.Read(state.owner[:]); err != nil || state.owner == (protocol.DelivaryToken{}) {
-		log.Error("colud not initiliaze the delivary owner")
+		log.Error("could not initialize the delivery owner")
 		return
 	}
 	defer func() {

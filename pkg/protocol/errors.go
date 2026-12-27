@@ -43,10 +43,10 @@ func NewErrorResponse(request *Frame, code ErrorCode, message string) *Frame {
 	binary.BigEndian.PutUint16(payload[:2], uint16(code))
 
 	copy(payload[2:], message)
-	reponse := NewResponse(request, payload)
-	reponse.Flags |= FlagError
+	response := NewResponse(request, payload)
+	response.Flags |= FlagError
 
-	return reponse
+	return response
 }
 
 func ParseRemoteError(payload []byte) (*RemoteError, error) {

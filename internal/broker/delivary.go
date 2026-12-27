@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	ErrStaledelivary  = errors.New("stale or invalid delivary")
-	ErrdelivaryCredit = errors.New("consumer delivary credit exhausted")
+	ErrStaledelivary  = errors.New("stale or invalid delivery")
+	ErrdelivaryCredit = errors.New("consumer delivery credit exhausted")
 	ErrDLQFull        = errors.New("dead letter capacity reached")
 	ErrManualAck      = errors.New("manual acknowledgement required; use CLAIM")
 )
@@ -166,14 +166,14 @@ func (b *Broker) Claim(owner protocol.DelivaryToken, name string) (*protocol.Lea
 		return nil, err
 	}
 	if token == (protocol.DelivaryToken{}) {
-		return nil, fmt.Errorf("invalid generated delivary token")
+		return nil, fmt.Errorf("invalid generated delivery token")
 	}
 
 	s.Status = delivary.InFlight
 	s.Attempt++
 	s.Token = token
 	s.Owner = owner
-	s.DeadlineNS = time.Now().Add(b.delivaryOptions.Visiblity).UnixNano()
+	s.DeadlineNS = time.Now().Add(b.delivaryOptions.Visibility).UnixNano()
 	s.DueNS = 0
 	s.FailedAtNS = 0
 	s.Reason = ""

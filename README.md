@@ -155,36 +155,7 @@ cd Quoriloom
 go mod download
 ```
 
-### Configuration compatibility
-
-> [!IMPORTANT]
-> The current configuration loader uses strict YAML decoding, but several struct tags are misspelled relative to the checked-in `configs/broker.yaml`. The full configuration will fail to load until those tags are aligned. See [Configuration corrections](#configuration-corrections) before using the full configuration or Docker Compose.
-
-To start the current checkout locally without changing the Go source, use a minimal configuration that relies on the built-in messaging, storage, and delivery defaults. Run these commands in Linux or WSL2:
-
-```bash
-cat > configs/broker.local.yaml <<'YAML'
-broker:
-  id: broker-1
-
-server:
-  address: "127.0.0.1:7331"
-  max_connections: 1000
-  max_payload_bytes: 1048576
-  read_timeout_seconds: 90
-  write_timeout_seconds: 10
-
-logging:
-  level: info
-  format: text
-YAML
-
-go run ./cmd/broker -config configs/broker.local.yaml
-```
-
-The broker listens on `127.0.0.1:7331` and uses the local `data` directory by default. This minimal file uses code defaults, which differ slightly from the intended values in the full configuration.
-
-After applying the configuration corrections, the normal startup command is:
+Start the broker with the checked-in configuration:
 
 ```bash
 go run ./cmd/broker -config configs/broker.yaml
@@ -201,14 +172,10 @@ go run ./cmd/client -address 127.0.0.1:7331 -message "Hello, Quoriloom"
 ```bash
 mkdir -p bin
 go build -o bin/quoriloom ./cmd/broker
-./bin/quoriloom -config configs/broker.local.yaml
+./bin/quoriloom -config configs/broker.yaml
 ```
 
-Use `configs/broker.yaml` instead once its decoder tags are corrected.
-
 ### Run with Docker Compose
-
-After applying [Configuration corrections](#configuration-corrections):
 
 ```bash
 docker compose up -d --build
@@ -492,7 +459,7 @@ These are implementation goals and mechanics of the current development broker, 
 
 ## Configuration
 
-The intended configuration is defined in [configs/broker.yaml](configs/broker.yaml). The following tables show the shipped YAML values; apply the corrections below so the values can be loaded.
+The configuration is defined in [configs/broker.yaml](configs/broker.yaml). The following tables show the shipped YAML values.
 
 ### Server and messaging
 
@@ -550,30 +517,10 @@ For example, run a separate development instance with a fresh data directory:
 
 ```bash
 QUORILOOM_DATA_DIR=data-test QUORILOOM_LISTEN_ADDRESS=127.0.0.1:7332 \
-  go run ./cmd/broker -config configs/broker.local.yaml
+  go run ./cmd/broker -config configs/broker.yaml
 ```
 
 Only one broker process may own a data directory at a time.
-
-### Configuration corrections
-
-The following small source corrections are required for strict decoding of the checked-in YAML. Keep the existing Go identifiers for now if avoiding a package-wide refactor; correct the tags to match the YAML.
-
-| File | Current tag or field | Correct value |
-| --- | --- | --- |
-| [internal/config/config.go](internal/config/config.go) | `yaml:"stotage"` | `yaml:"storage"` |
-| [internal/config/config.go](internal/config/config.go) | `yaml:"delivary"` | `yaml:"delivery"` |
-| [internal/config/storage.go](internal/config/storage.go) | unexported `retentionBytes` | Export as `RetentionBytes` and update its reference in Options |
-| [internal/config/storage.go](internal/config/storage.go) | `yaml:"maintainance_seconds"` | `yaml:"maintenance_seconds"` |
-| [internal/config/delivary.go](internal/config/delivary.go) | `yaml:"visiblity_ms"` | `yaml:"visibility_ms"` |
-| [internal/config/delivary.go](internal/config/delivary.go) | `yaml:"max_dlq_byter_per_topic"` | `yaml:"max_dlq_bytes_per_topic"` |
-
-In addition:
-
-- Initialize `RetryMaxMS` in `DefaultDelivaryConfig` from `o.Retry.Max.Milliseconds()`, not `o.Retry.Base.Milliseconds()`, to align omitted settings with the policy default.
-- Add a configuration test loading the actual checked-in broker YAML. The current config tests use small fixture files, so successful tests do not by themselves verify the full YAML.
-
-After applying those changes, run the tests and start the broker with `configs/broker.yaml`. The minimal local configuration above is available until then. Keep this local override out of version control.
 
 ## Testing and development
 
