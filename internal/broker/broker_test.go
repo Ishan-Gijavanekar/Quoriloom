@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
@@ -38,7 +38,7 @@ func testLimits() Limits {
 
 func openTest(t testing.TB, dir string) *Broker {
 	t.Helper()
-	b, err := Open(testLimits(), 256, testOptions(dir), delivary.DefaultOptions())
+	b, err := Open(testLimits(), 256, testOptions(dir), delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestTornTailAndCorruption(t *testing.T) {
 	if err = f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if other, err := Open(testLimits(), 256, testOptions(dir), delivary.DefaultOptions()); err == nil {
+	if other, err := Open(testLimits(), 256, testOptions(dir), delivery.DefaultOptions()); err == nil {
 		other.Close()
 		t.Fatal("corruption accepted")
 	}
@@ -170,7 +170,7 @@ func TestRetentionAndOffsets(t *testing.T) {
 	dir := t.TempDir()
 	o := testOptions(dir)
 	o.RetentionBytes = 300
-	b, err := Open(testLimits(), 256, o, delivary.DefaultOptions())
+	b, err := Open(testLimits(), 256, o, delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestRetentionAndOffsets(t *testing.T) {
 	if err = b.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b, err = Open(testLimits(), 256, o, delivary.DefaultOptions())
+	b, err = Open(testLimits(), 256, o, delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestConcurrentAndQuota(t *testing.T) {
 	l := testLimits()
 	l.MaxBytesPerTopic = 300
 	l.MaxTotalBytes = 300
-	small, err := Open(l, 256, testOptions(t.TempDir()), delivary.DefaultOptions())
+	small, err := Open(l, 256, testOptions(t.TempDir()), delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestCrashHelper(t *testing.T) {
 		return
 	}
 	if os.Getenv("QL_LOCK_PROBE") == "1" {
-		b, err := Open(testLimits(), 256, testOptions(dir), delivary.DefaultOptions())
+		b, err := Open(testLimits(), 256, testOptions(dir), delivery.DefaultOptions())
 		if err == nil {
 			_ = b.Close()
 			os.Exit(22)
@@ -294,7 +294,7 @@ func TestCrashHelper(t *testing.T) {
 		}
 		os.Exit(0)
 	}
-	b, err := Open(testLimits(), 256, testOptions(dir), delivary.DefaultOptions())
+	b, err := Open(testLimits(), 256, testOptions(dir), delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func BenchmarkSyncPublish(b *testing.B) {
 	l.MaxMessagesPerTopic = 1000000
 	l.MaxBytesPerTopic = 16 << 20
 	l.MaxTotalBytes = 64 << 20
-	engine, err := Open(l, 4096, o, delivary.DefaultOptions())
+	engine, err := Open(l, 4096, o, delivery.DefaultOptions())
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestAsyncCursorAndTopicDeletion(t *testing.T) {
 	dir := t.TempDir()
 	o := testOptions(dir)
 	o.SyncMode = "async"
-	b, err := Open(testLimits(), 256, o, delivary.DefaultOptions())
+	b, err := Open(testLimits(), 256, o, delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestAsyncCursorAndTopicDeletion(t *testing.T) {
 	if err = b.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b, err = Open(testLimits(), 256, o, delivary.DefaultOptions())
+	b, err = Open(testLimits(), 256, o, delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -389,12 +389,12 @@ func TestAsyncCursorAndTopicDeletion(t *testing.T) {
 	if err = b.Close(); err != nil {
 		t.Fatal(err)
 	}
-	b, err = Open(testLimits(), 256, o, delivary.DefaultOptions())
+	b, err = Open(testLimits(), 256, o, delivery.DefaultOptions())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if _, err = b.Offsets("a"); !errors.Is(err, ErrTopicNotFOund) {
+	if _, err = b.Offsets("a"); !errors.Is(err, ErrTopicNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -404,7 +404,7 @@ func BenchmarkIndexedRead(b *testing.B) {
 	o.SyncMode = "async"
 	o.SegmentBytes = 4 << 20
 	o.IndexStride = 32
-	engine, err := Open(testLimits(), 4096, o, delivary.DefaultOptions())
+	engine, err := Open(testLimits(), 4096, o, delivery.DefaultOptions())
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestConcurrentDeletePublish(t *testing.T) {
 			if err = b.DeleteTopic(name); err != nil {
 				t.Fatal(err)
 			}
-		} else if !errors.Is(pubErr, ErrTopicNotFOund) || delErr != nil {
+		} else if !errors.Is(pubErr, ErrTopicNotFound) || delErr != nil {
 			t.Fatal(pubErr, delErr)
 		}
 	}
@@ -456,13 +456,13 @@ func TestConcurrentDeletePublish(t *testing.T) {
 
 // Phase 4 storage regressions now use explicit lease, read and ACK.
 func consume(b *Broker, name string) (*protocol.Message, error) {
-	owner := protocol.DelivaryToken{1}
+	owner := protocol.DeliveryToken{1}
 	lease, err := b.Claim(owner, name)
 	if err != nil || lease == nil {
 		return nil, err
 	}
-	ref := protocol.DelivaryRef{Topic: name, Offset: lease.Offset, Token: lease.Token}
-	m, err := b.Readdelivary(owner, ref)
+	ref := protocol.DeliveryRef{Topic: name, Offset: lease.Offset, Token: lease.Token}
+	m, err := b.ReadDelivery(owner, ref)
 	if err != nil {
 		return nil, err
 	}

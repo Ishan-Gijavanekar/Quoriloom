@@ -34,3 +34,6 @@ delivery:
   jitter_pct: 20
   max_dlq_bytes_per_topic: 16777216
   max_dlq_total_bytes: 134217728
+partitioning:
+  max_partitions_per_topic: 16
+  max_total_partitions: 1024

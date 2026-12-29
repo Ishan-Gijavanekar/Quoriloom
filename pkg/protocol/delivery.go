@@ -7,7 +7,7 @@ import (
 
 const (
 	OpClaim               Opcode    = 0x25
-	OpReadDelivary        Opcode    = 0x26
+	OpReadDelivery        Opcode    = 0x26
 	OpDLQNext             Opcode    = 0x27
 	OpDLQRead             Opcode    = 0x28
 	CodeManualAckRequired ErrorCode = 1300
@@ -19,19 +19,19 @@ const (
 	MaxFailureReason = 96
 )
 
-type DelivaryToken [16]byte
+type DeliveryToken [16]byte
 
 type Lease struct {
 	Offset     uint64
-	Token      DelivaryToken
+	Token      DeliveryToken
 	Attempt    uint32
 	DeadlineNS int64
 }
 
-type DelivaryRef struct {
+type DeliveryRef struct {
 	Topic  string
 	Offset uint64
-	Token  DelivaryToken
+	Token  DeliveryToken
 }
 
 type DeadLetterInfo struct {
@@ -43,7 +43,7 @@ type DeadLetterInfo struct {
 	Reason     string
 }
 
-func ValidfailureReason(s string) bool {
+func ValidFailureReason(s string) bool {
 	return len(s) <= MaxFailureReason && utf8.ValidString(s)
 }
 
@@ -72,61 +72,61 @@ func DecodeLease(b []byte) (*Lease, error) {
 	}
 	copy(l.Token[:], b[9:25])
 
-	if l.Token == (DelivaryToken{}) || l.Attempt == 0 || l.DeadlineNS <= 0 {
+	if l.Token == (DeliveryToken{}) || l.Attempt == 0 || l.DeadlineNS <= 0 {
 		return nil, ErrInvalidMessagingPayload
 	}
 	return l, nil
 }
 
-func EncodeDelivaryRef(r DelivaryRef) ([]byte, error) {
+func EncodeDeliveryRef(r DeliveryRef) ([]byte, error) {
 	b, err := EncodeTopic(r.Topic)
 	if err != nil {
 		return nil, err
 	}
-	if r.Token == (DelivaryToken{}) {
+	if r.Token == (DeliveryToken{}) {
 		return nil, ErrInvalidMessagingPayload
 	}
 	b = binary.BigEndian.AppendUint64(b, r.Offset)
 	return append(b, r.Token[:]...), nil
 }
 
-func decodeRef(b []byte) (DelivaryRef, []byte, error) {
+func decodeRef(b []byte) (DeliveryRef, []byte, error) {
 	if len(b) < 2 {
-		return DelivaryRef{}, nil, ErrInvalidMessagingPayload
+		return DeliveryRef{}, nil, ErrInvalidMessagingPayload
 	}
 	end := 2 + int(binary.BigEndian.Uint16(b[:2]))
 	if len(b) < end+24 {
-		return DelivaryRef{}, nil, ErrInvalidMessagingPayload
+		return DeliveryRef{}, nil, ErrInvalidMessagingPayload
 	}
 
 	topic, err := DecodeTopic(b[:end])
 	if err != nil {
-		return DelivaryRef{}, nil, err
+		return DeliveryRef{}, nil, err
 	}
-	r := DelivaryRef{
+	r := DeliveryRef{
 		Topic:  topic,
 		Offset: binary.BigEndian.Uint64(b[end : end+8]),
 	}
 	copy(r.Token[:], b[end+8:end+24])
-	if r.Token == (DelivaryToken{}) {
-		return DelivaryRef{}, nil, ErrInvalidMessagingPayload
+	if r.Token == (DeliveryToken{}) {
+		return DeliveryRef{}, nil, ErrInvalidMessagingPayload
 	}
 	return r, b[end+24:], nil
 }
 
-func DecodeDelivaryRef(b []byte) (DelivaryRef, error) {
+func DecodeDeliveryRef(b []byte) (DeliveryRef, error) {
 	r, rest, err := decodeRef(b)
 	if err != nil || len(rest) != 0 {
-		return DelivaryRef{}, ErrInvalidMessagingPayload
+		return DeliveryRef{}, ErrInvalidMessagingPayload
 	}
 	return r, nil
 }
 
-func EncodeNack(r DelivaryRef, reason string) ([]byte, error) {
-	if !ValidfailureReason(reason) {
+func EncodeNack(r DeliveryRef, reason string) ([]byte, error) {
+	if !ValidFailureReason(reason) {
 		return nil, ErrInvalidMessagingPayload
 	}
-	b, err := EncodeDelivaryRef(r)
+	b, err := EncodeDeliveryRef(r)
 	if err != nil {
 		return nil, err
 	}
@@ -134,15 +134,15 @@ func EncodeNack(r DelivaryRef, reason string) ([]byte, error) {
 	return append(b, []byte(reason)...), nil
 }
 
-func DecodeNack(b []byte) (DelivaryRef, string, error) {
+func DecodeNack(b []byte) (DeliveryRef, string, error) {
 	r, rest, err := decodeRef(b)
 	if err != nil || len(rest) < 2 {
-		return DelivaryRef{}, "", ErrInvalidMessagingPayload
+		return DeliveryRef{}, "", ErrInvalidMessagingPayload
 	}
 	n := int(binary.BigEndian.Uint16(rest[:2]))
 	reason := string(rest[2:])
-	if n != len(reason) || !ValidfailureReason(reason) {
-		return DelivaryRef{}, "", ErrInvalidMessagingPayload
+	if n != len(reason) || !ValidFailureReason(reason) {
+		return DeliveryRef{}, "", ErrInvalidMessagingPayload
 	}
 	return r, reason, nil
 }
@@ -177,7 +177,7 @@ func DecodeDeadLetterInfo(b []byte) (*DeadLetterInfo, error) {
 	copy(info.TransferID[:], b[37:69])
 	if int(binary.BigEndian.Uint16(b[69:71])) != len(info.Reason) ||
 		info.Attempts == 0 || info.FailedNS <= 0 || info.Reason == "" ||
-		!ValidfailureReason(info.Reason) {
+		!ValidFailureReason(info.Reason) {
 		return nil, ErrInvalidMessagingPayload
 	}
 	return info, nil

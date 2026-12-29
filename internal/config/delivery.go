@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/retry"
 )
 
-type DelivaryConfig struct {
+type DeliveryConfig struct {
 	VisibilityMS     int64  `yaml:"visibility_ms"`
 	MaxInFlight      int    `yaml:"max_in_flight"`
 	MaxPerConnection int    `yaml:"max_per_connection"`
@@ -21,9 +21,9 @@ type DelivaryConfig struct {
 	MaxDLQTotalBytes int64  `yaml:"max_dlq_total_bytes"`
 }
 
-func DefaultDelivaryConfig() DelivaryConfig {
-	o := delivary.DefaultOptions()
-	return DelivaryConfig{
+func DefaultDeliveryConfig() DeliveryConfig {
+	o := delivery.DefaultOptions()
+	return DeliveryConfig{
 		VisibilityMS:     o.Visibility.Milliseconds(),
 		MaxInFlight:      o.MaxInFlight,
 		MaxPerConnection: o.MaxPerConnection,
@@ -37,13 +37,13 @@ func DefaultDelivaryConfig() DelivaryConfig {
 	}
 }
 
-func (c DelivaryConfig) Options() (delivary.Options, error) {
+func (c DeliveryConfig) Options() (delivery.Options, error) {
 	for _, ms := range []int64{c.VisibilityMS, c.ScanIntervalMS, c.RetryBaseMS, c.RetryMaxMS} {
 		if ms < 1 || ms > 86400000 {
-			return delivary.Options{}, fmt.Errorf("invalid delivery duration")
+			return delivery.Options{}, fmt.Errorf("invalid delivery duration")
 		}
 	}
-	o := delivary.Options{
+	o := delivery.Options{
 		Visibility:       time.Duration(c.VisibilityMS) * time.Millisecond,
 		MaxInFlight:      c.MaxInFlight,
 		MaxPerConnection: c.MaxPerConnection,

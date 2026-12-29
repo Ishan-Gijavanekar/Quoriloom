@@ -19,11 +19,6 @@ const (
 	OpAck  Opcode = 0x30
 	OpNack Opcode = 0x31
 
-	OpJoinGroup    Opcode = 0x40
-	OpLeaveGroup   Opcode = 0x41
-	OpCommitOffset Opcode = 0x42
-	OpHeartbeat    Opcode = 0x43
-
 	OpMetadata Opcode = 0x50
 )
 
@@ -53,24 +48,42 @@ func (op Opcode) String() string {
 		return "ACK"
 	case OpNack:
 		return "NACK"
-	case OpJoinGroup:
-		return "JOIN_GROUP"
-	case OpLeaveGroup:
-		return "LEAVE_GROUP"
-	case OpCommitOffset:
-		return "COMMIT_OFFSET"
-	case OpHeartbeat:
-		return "HEARTBEAT"
 	case OpMetadata:
 		return "METADATA"
 	case OpClaim:
 		return "CLAIM"
-	case OpReadDelivary:
+	case OpReadDelivery:
 		return "READ_DELIVERY"
 	case OpDLQNext:
 		return "DLQ_NEXT"
 	case OpDLQRead:
 		return "DLQ_READ"
+	case OpCreatePartitioned:
+		return "CREATE_PARTITIONED"
+	case OpDescribeTopic:
+		return "DESCRIBE_TOPIC"
+	case OpPublishPartition:
+		return "PUBLISH_PARTITION"
+	case OpPartitionOffsets:
+		return "PARTITION_OFFSETS"
+	case OpPartitionReadAt:
+		return "PARTITION_READ_AT"
+	case OpPartitionBatch:
+		return "PARTITION_BATCH"
+	case OpPartitionClaim:
+		return "PARTITION_CLAIM"
+	case OpPartitionDelivery:
+		return "PARTITION_DELIVERY"
+	case OpPartitionAck:
+		return "PARTITION_ACK"
+	case OpPartitionNack:
+		return "PARTITION_NACK"
+	case OpCommitOffset:
+		return "COMMIT_OFFSET"
+	case OpPartitionDLQNext:
+		return "PARTITION_DLQ_NEXT"
+	case OpPartitionDLQRead:
+		return "PARTITION_DLQ_READ"
 	default:
 		return "UNKNOWN"
 	}

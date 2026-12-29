@@ -7,7 +7,7 @@ import (
 )
 
 func TestDeliveryWire(t *testing.T) {
-	ref := DelivaryRef{Topic: strings.Repeat("a", 128), Offset: 42, Token: DelivaryToken{9}}
+	ref := DeliveryRef{Topic: strings.Repeat("a", 128), Offset: 42, Token: DeliveryToken{9}}
 	raw, err := EncodeNack(ref, strings.Repeat("x", 96))
 	if err != nil || len(raw) > 256 {
 		t.Fatal(len(raw), err)
@@ -44,11 +44,11 @@ func TestDeliveryWire(t *testing.T) {
 
 func FuzzDeliveryDecoders(f *testing.F) {
 	f.Add([]byte{0})
-	raw, _ := EncodeNack(DelivaryRef{Topic: "orders", Token: DelivaryToken{1}}, "failure")
+	raw, _ := EncodeNack(DeliveryRef{Topic: "orders", Token: DeliveryToken{1}}, "failure")
 	f.Add(raw)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		_, _ = DecodeLease(data)
-		_, _ = DecodeDelivaryRef(data)
+		_, _ = DecodeDeliveryRef(data)
 		_, _, _ = DecodeNack(data)
 		_, _ = DecodeDeadLetterInfo(data)
 	})

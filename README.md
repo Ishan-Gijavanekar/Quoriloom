@@ -19,7 +19,7 @@ Quoriloom is an open-source messaging infrastructure project that implements the
 
 The project explores the engineering principles behind systems such as RabbitMQ and Apache Kafka, including protocol design, concurrent networking, storage durability, delivery semantics, and eventually distributed coordination.
 
-The current implementation is a **single-broker, single-log-per-topic system through Phase 5**. Topic partitioning, consumer groups, and multi-broker replication are subsequent development milestones, not capabilities of the current default branch.
+The current implementation is a **single-broker system with partitioned topics through Phase 6**. Consumer groups and multi-broker replication remain future milestones.
 
 ## Features
 
@@ -34,7 +34,7 @@ The current implementation is a **single-broker, single-log-per-topic system thr
 | Reliability | NACK, redelivery, visibility deadlines, ownership tokens, retry backoff and jitter |
 | Failure handling | Persistent dead-letter queues, deterministic transfer IDs, resumable terminal transfers |
 | Resource management | Topic and broker quotas, in-flight delivery credits, retention, filesystem free-space safeguards |
-| Developer tooling | Go SDK, six CLI entry points, Docker Compose, automated tests and benchmarks |
+| Developer tooling | Go SDK, seven CLI entry points, Docker Compose, automated tests and benchmarks |
 
 ## Architecture
 
@@ -110,7 +110,7 @@ Quoriloom/
 ├── internal/
 │   ├── broker/            # Topic registry, publishing and delivery engine
 │   ├── config/            # Configuration parsing and validation
-│   ├── delivary/          # Persisted delivery state and options
+│   ├── delivery/          # Persisted delivery state and options
 │   ├── dlq/               # Dead-letter persistence
 │   ├── logger/            # Structured logging
 │   ├── message/           # Message models
@@ -136,7 +136,7 @@ Quoriloom/
 └── README.md
 ```
 
-The package name `delivary` reflects the current source tree. It is not a separate protocol or subsystem.
+The package name `delivery` reflects the current source tree. It is not a separate protocol or subsystem.
 
 ## Getting started
 
@@ -208,7 +208,7 @@ go run ./cmd/producer -topic orders -key "customer-42" -message "order-paid"
 go run ./cmd/producer -topic orders -base64 AP8q
 ```
 
-Keys are stored with messages; they do not currently select a partition.
+Keys are stored with messages. Partitioned publishing uses a key to choose a stable partition; unkeyed messages rotate across partitions.
 
 ### Consume and acknowledge
 
@@ -283,6 +283,7 @@ If no entry appears yet, wait for the next maintenance cycle and repeat the insp
 | `./cmd/consumer` | Process one eligible delivery | `-topic`, `-mode ack\|nack\|abandon` |
 | `./cmd/inspect` | Inspect offsets and retained records | `-topic`, `-read`, `-offset` |
 | `./cmd/dlq` | Inspect dead-letter entries | `-topic`, `-start`, `-limit`, `-body` |
+| `./cmd/partition` | Create, publish, read, and consume partitioned topics | `-action`, `-topic`, `-partition` |
 
 Run each command using `go run`. Every client command accepts `-address`.
 
@@ -336,7 +337,7 @@ func run() error {
     if err := c.CreateTopic(topic); err != nil {
         var remote *protocol.RemoteError
         if !errors.As(err, &remote) ||
-            remote.Code != protocol.CodeTopicExsists {
+            remote.Code != protocol.CodeTopicExists {
             return err
         }
     }
@@ -436,14 +437,14 @@ data/
 └── t-6f7264657273/
     ├── 00000000000000000000.log
     ├── 00000000000000000100.log
-    ├── delivary.meta
+    ├── delivery.meta
     └── dlq/
         └── 00000000000000000042.dlq
 ```
 
 Segment names represent their base offsets. Sparse indexes are rebuilt from the records during recovery. The broker checks record integrity, repairs an incomplete tail of the active segment where possible, and fails recovery on invalid data rather than silently accepting corruption.
 
-Delivery metadata persists the next unresolved offset, attempt count, current lease token and owner, retry due time, and latest acknowledgement receipt. Phase 4 cursor metadata can be migrated into the Phase 5 delivery state. The current filename is spelled `delivary.meta` in the code; do not rename it manually.
+Delivery metadata persists the next unresolved offset, attempt count, current lease token and owner, retry due time, and latest acknowledgement receipt. Older cursor and delivery metadata are migrated on recovery.
 
 ### Delivery guarantees and constraints
 
@@ -496,7 +497,7 @@ The configuration is defined in [configs/broker.yaml](configs/broker.yaml). The 
 | `visibility_ms` | 30,000 | Delivery lease deadline |
 | `max_in_flight` | 128 | Broker-wide in-flight limit |
 | `max_per_connection` | 8 | In-flight limit per connection |
-| `scan_interval_ms` | 1,000 | Intended delivery scan interval (not yet wired to the ticker) |
+| `scan_interval_ms` | 1,000 | Maximum interval between delivery maintenance scans |
 | `max_attempts` | 3 | Total claim attempts, including the first |
 | `retry_base_ms` | 1,000 | Initial retry delay |
 | `retry_max_ms` | 30,000 | Maximum retry delay |
@@ -570,19 +571,16 @@ The [Test workflow](.github/workflows/test.yml) runs on pushes and pull requests
 | 3 | Topics, producers and consumers | Implemented |
 | 4 | Persistent commit logs and storage recovery | Implemented |
 | 5 | Manual acknowledgement, retries and dead-letter queues | Implemented; development hardening ongoing |
-| 6 | Topic partitioning and partition-local offsets | Next |
+| 6 | Topic partitioning and partition-local offsets | Implemented |
 | 7 | Consumer groups and rebalancing | Planned |
 | 8+ | Distributed coordination, replication, security, observability and production hardening | Planned |
 
 ### Current limitations
 
-- One broker and one logical delivery scope per topic; no partitions, consumer groups or replication yet.
+- One broker; each partition has its own delivery scope. Consumer groups and replication are not implemented.
 - No TLS, authentication or authorization. Restrict the broker to trusted development environments; do not expose it publicly.
 - No exactly-once guarantee, visibility extension, or automatic dead-letter replay/purge.
-- Retention and delivery scheduling share the storage maintenance ticker; the independent delivery scan interval is not yet applied.
-- The READ_DELIVERY handler currently shadows its outer error variable; propagate the read error to the outer handler so rejected reads produce the correct structured error response.
-- The producer CLI currently returns nil after a failed Dial; verify connectivity and the publish receipt rather than relying only on its exit code.
-- Minor SDK spelling inconsistencies and the configuration mismatch documented above remain in the current branch.
+- Retention and delivery scheduling share a maintenance ticker paced by the shorter configured interval.
 
 ## Contributing
 

@@ -1,4 +1,4 @@
-package delivary
+package delivery
 
 import (
 	"bytes"
@@ -28,8 +28,8 @@ type State struct {
 	Cursor     uint64
 	Status     string
 	Attempt    uint32
-	Token      protocol.DelivaryToken
-	Owner      protocol.DelivaryToken
+	Token      protocol.DeliveryToken
+	Owner      protocol.DeliveryToken
 	DeadlineNS int64
 	DueNS      int64
 	FailedAtNS int64
@@ -40,8 +40,8 @@ type State struct {
 type AckReceipt struct {
 	Present bool
 	Offset  uint64
-	Token   protocol.DelivaryToken
-	Owner   protocol.DelivaryToken
+	Token   protocol.DeliveryToken
+	Owner   protocol.DeliveryToken
 }
 
 func Initial(cursor uint64) State {
@@ -59,9 +59,9 @@ func (s State) Advance(ack AckReceipt) State {
 }
 
 func (s State) Validate(start, end uint64) error {
-	zero := protocol.DelivaryToken{}
+	zero := protocol.DeliveryToken{}
 	bad := s.Version != 1 || s.Cursor < start || s.Cursor > end ||
-		s.Attempt > 100 || !protocol.ValidfailureReason(s.Reason)
+		s.Attempt > 100 || !protocol.ValidFailureReason(s.Reason)
 	if s.LastAck.Present {
 		bad = bad || s.LastAck.Offset >= s.Cursor ||
 			s.LastAck.Token == zero || s.LastAck.Owner == zero
@@ -104,11 +104,14 @@ func Save(dir string, s State) error {
 	}
 	data := append([]byte("QLD1"), body...)
 	data = binary.BigEndian.AppendUint32(data, crc32.ChecksumIEEE(data))
-	return metadata.AtomicWrite(filepath.Join(dir, "delivary.meta"), data)
+	return metadata.AtomicWrite(filepath.Join(dir, "delivery.meta"), data)
 }
 
 func load(dir string) (State, error) {
-	f, err := os.Open(filepath.Join(dir, "delivary.meta"))
+	f, err := os.Open(filepath.Join(dir, "delivery.meta"))
+	if errors.Is(err, os.ErrNotExist) {
+		f, err = os.Open(filepath.Join(dir, "delivary.meta"))
+	}
 	if err != nil {
 		return State{}, err
 	}
@@ -153,6 +156,16 @@ func Open(dir string, start, end uint64) (State, error) {
 	}
 
 	if err := s.Validate(start, end); err != nil {
+		return State{}, err
+	}
+	if _, err := os.Stat(filepath.Join(dir, "delivery.meta")); errors.Is(err, os.ErrNotExist) {
+		if err := Save(dir, s); err != nil {
+			return State{}, err
+		}
+		if err := os.Remove(filepath.Join(dir, "delivary.meta")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return State{}, err
+		}
+	} else if err != nil {
 		return State{}, err
 	}
 	legacy := filepath.Join(dir, "cursor.meta")

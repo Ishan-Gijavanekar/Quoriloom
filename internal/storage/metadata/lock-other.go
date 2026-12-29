@@ -8,7 +8,7 @@ import (
 )
 
 func Lock(root string) (*os.File, error) {
-	return nil, fmt.Errorf("phase 4 persisant storage requires Linux")
+	return nil, fmt.Errorf("phase 4 persistent storage requires Linux")
 }
 
 func HasFreeSpace(path string, reserve, needed int64) (bool, error) {

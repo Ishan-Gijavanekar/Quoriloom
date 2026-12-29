@@ -29,12 +29,13 @@ type LoggerConfig struct {
 }
 
 type Config struct {
-	Broker    BrokerConfig    `yaml:"broker"`
-	Server    ServerConfig    `yaml:"server"`
-	Logging   LoggerConfig    `yaml:"logging"`
-	Messaging MessagingConfig `yaml:"messaging"`
-	Storage   StorageConfig   `yaml:"storage"`
-	Delivary  DelivaryConfig  `yaml:"delivery"`
+	Broker       BrokerConfig    `yaml:"broker"`
+	Server       ServerConfig    `yaml:"server"`
+	Logging      LoggerConfig    `yaml:"logging"`
+	Messaging    MessagingConfig `yaml:"messaging"`
+	Storage      StorageConfig   `yaml:"storage"`
+	Delivery     DeliveryConfig  `yaml:"delivery"`
+	Partitioning PartitionConfig `yaml:"partitioning"`
 }
 
 func (c *Config) Validate() error {
@@ -44,7 +45,7 @@ func (c *Config) Validate() error {
 
 	_, port, err := net.SplitHostPort(c.Server.Address)
 	if err != nil {
-		return fmt.Errorf("Invalid server address: %w", err)
+		return fmt.Errorf("invalid server address: %w", err)
 	}
 
 	portNumber, err := strconv.Atoi(port)
@@ -89,8 +90,12 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("storage segment or retention target exceeds topic quota")
 	}
 
-	if _, err := c.Delivary.Options(); err != nil {
+	if _, err := c.Delivery.Options(); err != nil {
 		return fmt.Errorf("invalid delivery configuration: %w", err)
+	}
+
+	if _, err := c.Partitioning.Options(); err != nil {
+		return fmt.Errorf("invalid partition configuration: %w", err)
 	}
 
 	return nil
@@ -118,9 +123,10 @@ func Load(path string) (*Config, error) {
 			Level:  "info",
 			Format: "text",
 		},
-		Messaging: DefaultMessagingConfig(),
-		Storage:   DefaultStorageConfig(),
-		Delivary:  DefaultDelivaryConfig(),
+		Messaging:    DefaultMessagingConfig(),
+		Storage:      DefaultStorageConfig(),
+		Delivery:     DefaultDeliveryConfig(),
+		Partitioning: DefaultPartitionConfig(),
 	}
 
 	decoder := yaml.NewDecoder(file)

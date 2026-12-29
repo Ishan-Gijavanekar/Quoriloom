@@ -39,12 +39,16 @@ func run() (result error) {
 		return err
 	}
 
-	delivaryOpts, err := cfg.Delivary.Options()
+	deliveryOpts, err := cfg.Delivery.Options()
+	if err != nil {
+		return err
+	}
+	partitionOpts, err := cfg.Partitioning.Options()
 	if err != nil {
 		return err
 	}
 
-	engine, err := broker.Open(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes, opts, delivaryOpts)
+	engine, err := broker.OpenPartitioned(cfg.Messaging.Limits(), cfg.Server.MaxPayloadBytes, opts, deliveryOpts, partitionOpts)
 	if err != nil {
 		return fmt.Errorf("open storage: %w", err)
 	}

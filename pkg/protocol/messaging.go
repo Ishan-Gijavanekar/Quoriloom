@@ -17,7 +17,7 @@ const (
 )
 
 const (
-	CodeTopicExsists ErrorCode = 1100 + iota
+	CodeTopicExists ErrorCode = 1100 + iota
 	CodeTopicNotFound
 	CodeTopicNotEmpty
 	CodeQueueFull

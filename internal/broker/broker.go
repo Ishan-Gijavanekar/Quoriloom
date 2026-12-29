@@ -13,8 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/dlq"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/partition"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/record"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage/commitlog"
@@ -23,40 +24,57 @@ import (
 )
 
 var (
-	ErrTopicExsists       = errors.New("topic already exsists")
-	ErrTopicNotFOund      = errors.New("topic not found")
-	ErrTopicNotEmpty      = errors.New("topic is not empty")
-	ErrQueueFull          = errors.New("topic queue capacity reached")
-	ErrBrokerFull         = errors.New("broker message budget exhausted")
+	ErrTopicExists        = errors.New("topic already exists")
+	ErrTopicNotFound      = errors.New("topic not found")
+	ErrTopicNotEmpty      = errors.New("topic has pending messages or retained dead letters")
+	ErrQueueFull          = errors.New("topic count or retained-byte limit reached")
+	ErrBrokerFull         = errors.New("broker retained-log quota reached")
 	ErrTopicLimit         = errors.New("broker topic limit reached")
-	ErrStorageUnavailable = errors.New("storage unavailable, restart and inspect")
-	ErrLowDisk            = errors.New("filesystem free-space reverse reached")
+	ErrStorageUnavailable = errors.New("storage unavailable; restart and inspect data")
+	ErrLowDisk            = errors.New("filesystem free-space reserve reached")
 	ErrOffsetOutOfRange   = commitlog.ErrOffsetOutOfRange
 	ErrClosed             = errors.New("broker closed")
+	ErrInvalidPartition   = errors.New("invalid partition ID")
+	ErrPartitionRequired  = errors.New("partition-aware operation required")
+	ErrPartitionLimit     = errors.New("partition limit reached")
+	ErrInvalidCommit      = errors.New("offset commit must match current progress or acknowledge current lease")
+	ErrBatchTooSmall      = errors.New("record cannot fit batch response; use READ_AT")
 )
 
 type storedTopic struct {
-	dir    string
-	log    *commitlog.Log
-	cursor int64
-	state  delivary.State
-	dead   *dlq.Store
+	dir   string
+	log   *commitlog.Log
+	state delivery.State
+	dead  *dlq.Store
+	name  string
+	id    uint32
+	// Populated only for the registry entry (partition zero).
+	parts []*storedTopic
+	next  uint32
 }
 
 type Broker struct {
-	mu              sync.Mutex
-	topics          map[string]*storedTopic
-	limits          Limits
-	totalBytes      int64
-	maxPayload      uint32
-	options         storage.Options
-	delivaryOptions delivary.Options
-	lock            *os.File
-	failed          error
-	closed          bool
+	mu               sync.Mutex
+	topics           map[string]*storedTopic
+	limits           Limits
+	maxPayload       uint32
+	options          storage.Options
+	deliveryOptions  delivery.Options
+	partitionOptions partition.Options
+	lock             *os.File
+	failed           error
+	closed           bool
 }
 
-func Open(l Limits, max uint32, o storage.Options, d delivary.Options) (*Broker, error) {
+// Open retains the Phase 5 signature with default partition limits.
+func Open(l Limits, max uint32, o storage.Options, d delivery.Options) (*Broker, error) {
+	return OpenPartitioned(l, max, o, d, partition.DefaultOptions())
+}
+
+func OpenPartitioned(l Limits, max uint32, o storage.Options, d delivery.Options, p partition.Options) (*Broker, error) {
+	if err := p.Validate(); err != nil {
+		return nil, err
+	}
 	if err := l.Validate(); err != nil {
 		return nil, err
 	}
@@ -82,19 +100,21 @@ func Open(l Limits, max uint32, o storage.Options, d delivary.Options) (*Broker,
 		return nil, err
 	}
 	b := &Broker{
-		topics:          make(map[string]*storedTopic),
-		limits:          l,
-		maxPayload:      max,
-		options:         o,
-		delivaryOptions: d,
-		lock:            lock,
+		topics:           make(map[string]*storedTopic),
+		limits:           l,
+		maxPayload:       max,
+		options:          o,
+		deliveryOptions:  d,
+		partitionOptions: p,
+		lock:             lock,
 	}
-	if err := b.recover(); err != nil {
+	if err = b.recover(); err != nil {
 		_ = lock.Close()
 		return nil, err
 	}
-	for _, t := range b.topics {
-		if t.state.Status == delivary.InFlight {
+	// No TCP owner survives a broker restart. Expire all recovered leases.
+	for _, t := range b.allPartitions() {
+		if t.state.Status == delivery.InFlight {
 			if err = b.markFailure(t, time.Now(), "broker restarted"); err != nil {
 				_ = lock.Close()
 				return nil, err
@@ -130,7 +150,7 @@ func (b *Broker) recover() error {
 			if err = os.RemoveAll(p); err != nil {
 				return err
 			}
-			if err := metadata.SyncDir(b.options.Directory); err != nil {
+			if err = metadata.SyncDir(b.options.Directory); err != nil {
 				return err
 			}
 			continue
@@ -144,44 +164,40 @@ func (b *Broker) recover() error {
 		}
 		name := string(raw)
 		if protocol.ValidateTopic(name) != nil || b.path(name) != p {
-			return fmt.Errorf("invalid shared topic %s", n)
+			return fmt.Errorf("invalid stored topic %s", n)
 		}
-		log, err := commitlog.Open(p, b.maxPayload, b.options.SegmentBytes, uint64(b.options.IndexStride))
+		count, legacy, err := partition.Load(p)
+		if err != nil {
+			return fmt.Errorf("recover topic %s: %w", name, err)
+		}
+		if count > b.partitionOptions.MaxPerTopic ||
+			uint32(len(b.allPartitions()))+count > b.partitionOptions.MaxTotal {
+			return ErrPartitionLimit
+		}
+		if err = partition.ValidateLayout(p, count); err != nil {
+			return err
+		}
+		root, err := b.openTopic(name, p, count)
 		if err != nil {
 			return err
 		}
-		state, err := delivary.Open(p, log.Start(), log.End())
-		if err != nil {
-			return fmt.Errorf("recover delivery state for %s: %w", name, err)
+		if legacy {
+			if err = partition.Save(p, 1); err != nil {
+				return err
+			}
 		}
-		dead, err := dlq.Open(p, name, b.maxPayload)
-		if err != nil {
-			return err
-		}
-		if err = dead.ValidateCursor(state.Cursor, state.Status == delivary.DeadPending); err != nil {
-			return err
-		}
-		b.topics[name] = &storedTopic{
-			dir:    p,
-			log:    log,
-			cursor: int64(state.Cursor),
-			state:  state,
-			dead:   dead,
-		}
+		b.topics[name] = root
 	}
 	return nil
 }
 
-func (b *Broker) MaxPayload() uint32 {
-	return b.maxPayload
-}
-
+func (b *Broker) MaxPayload() uint32 { return b.maxPayload }
 func (b *Broker) ready() error {
 	if b.closed {
 		return ErrClosed
 	}
 	if b.failed != nil {
-		return fmt.Errorf("%w %v", ErrStorageUnavailable, b.failed)
+		return fmt.Errorf("%w: %v", ErrStorageUnavailable, b.failed)
 	}
 	return nil
 }
@@ -205,63 +221,71 @@ func (b *Broker) checkSpace(n int64) error {
 }
 
 func (b *Broker) CreateTopic(name string) error {
+	return b.CreatePartitionedTopic(name, 1)
+}
+
+func (b *Broker) CreatePartitionedTopic(name string, count uint32) error {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return err
 	}
-
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.ready(); err != nil {
 		return err
 	}
 	if _, ok := b.topics[name]; ok {
-		return ErrTopicExsists
+		return ErrTopicExists
 	}
 	if len(b.topics) >= b.limits.MaxTopics {
 		return ErrTopicLimit
 	}
-	if err := b.checkSpace(4096); err != nil {
+	if count == 0 || count > b.partitionOptions.MaxPerTopic ||
+		uint32(len(b.allPartitions()))+count > b.partitionOptions.MaxTotal {
+		return ErrPartitionLimit
+	}
+	if err := b.checkSpace(int64(count) * 8192); err != nil {
 		return err
 	}
-
-	temp, err := os.MkdirTemp(b.options.Directory, ".pending")
+	temp, err := os.MkdirTemp(b.options.Directory, ".pending-")
 	if err != nil {
 		return b.fail(err)
 	}
-	if _, err = commitlog.Create(temp, b.maxPayload, b.options.SegmentBytes, uint64(b.options.IndexStride)); err != nil {
-		return b.fail(err)
+	if count > 1 {
+		if err := os.Mkdir(filepath.Join(temp, "partitions"), 0700); err != nil {
+			return b.fail(err)
+		}
 	}
-	if err = delivary.Save(temp, delivary.Initial(0)); err != nil {
-		return b.fail(err)
+	for id := uint32(0); id < count; id++ {
+		dir := partition.Dir(temp, id)
+		if id != 0 {
+			if err := os.Mkdir(dir, 0700); err != nil {
+				return b.fail(err)
+			}
+		}
+		if err := b.createPartition(name, dir, id); err != nil {
+			return b.fail(err)
+		}
 	}
-	if _, err = dlq.Open(temp, name, b.maxPayload); err != nil {
+	if count > 1 {
+		if err := metadata.SyncDir(filepath.Join(temp, "partitions")); err != nil {
+			return b.fail(err)
+		}
+	}
+	if err := partition.Save(temp, count); err != nil {
 		return b.fail(err)
 	}
 	path := b.path(name)
-	if err := os.Rename(temp, path); err != nil {
+	if err = os.Rename(temp, path); err != nil {
 		return b.fail(err)
 	}
-
 	if err = metadata.SyncDir(b.options.Directory); err != nil {
 		return b.fail(err)
 	}
-
-	log, err := commitlog.Open(path, b.maxPayload, b.options.SegmentBytes, uint64(b.options.IndexStride))
+	root, err := b.openTopic(name, path, count)
 	if err != nil {
 		return b.fail(err)
 	}
-
-	dead, err := dlq.Open(path, name, b.maxPayload)
-	if err != nil {
-		return b.fail(err)
-	}
-
-	b.topics[name] = &storedTopic{
-		dir:   path,
-		log:   log,
-		state: delivary.Initial(0),
-		dead:  dead,
-	}
+	b.topics[name] = root
 	return nil
 }
 
@@ -269,21 +293,21 @@ func (b *Broker) DeleteTopic(name string) error {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return err
 	}
-
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.ready(); err != nil {
 		return err
 	}
-
 	t, ok := b.topics[name]
 	if !ok {
-		return ErrTopicNotEmpty
+		return ErrTopicNotFound
 	}
-	if t.cursor != int64(t.log.End()) || t.dead.Bytes() != 0 {
-		return ErrTopicNotEmpty
+	for _, p := range t.parts {
+		if p.state.Cursor != p.log.End() || p.dead.Bytes() != 0 {
+			return ErrTopicNotEmpty
+		}
 	}
-
+	// Rename first; after syncing the parent the topic is durably absent.
 	tomb := filepath.Join(b.options.Directory, ".deleted-"+hex.EncodeToString([]byte(name)))
 	if err := os.Rename(t.dir, tomb); err != nil {
 		return b.fail(err)
@@ -291,7 +315,6 @@ func (b *Broker) DeleteTopic(name string) error {
 	if err := metadata.SyncDir(b.options.Directory); err != nil {
 		return b.fail(err)
 	}
-
 	delete(b.topics, name)
 	if err := os.RemoveAll(tomb); err != nil {
 		return b.fail(err)
@@ -303,8 +326,8 @@ func (b *Broker) DeleteTopic(name string) error {
 }
 
 func (b *Broker) retain(now time.Time) error {
-	for _, t := range b.topics {
-		if err := t.log.Retain(uint64(t.cursor), now, b.options.RetentionAge, b.options.RetentionBytes); err != nil {
+	for _, t := range b.allPartitions() {
+		if err := t.log.Retain(t.state.Cursor, now, b.options.RetentionAge, b.options.RetentionBytes); err != nil {
 			return b.fail(err)
 		}
 	}
@@ -324,9 +347,8 @@ func (b *Broker) Maintain() error {
 }
 
 func (b *Broker) RunMaintenance(ctx context.Context, report func(error)) {
-	ticker := time.NewTicker(b.options.MaintenanceInterval)
+	ticker := time.NewTicker(min(b.options.MaintenanceInterval, b.deliveryOptions.ScanInterval))
 	defer ticker.Stop()
-
 	for {
 		select {
 		case <-ctx.Done():
@@ -341,114 +363,124 @@ func (b *Broker) RunMaintenance(ctx context.Context, report func(error)) {
 }
 
 func (b *Broker) Publish(r protocol.PublishRequest) (protocol.Receipt, error) {
+	receipt, err := b.publishPartition(r, 0, true)
+	return receipt.Receipt, err
+}
+
+func (b *Broker) PublishPartition(r protocol.PublishRequest, selector uint32) (protocol.PartitionReceipt, error) {
+	return b.publishPartition(r, selector, false)
+}
+
+func (b *Broker) publishPartition(r protocol.PublishRequest, selector uint32, legacy bool) (protocol.PartitionReceipt, error) {
 	if err := protocol.ValidateTopic(r.Topic); err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
 	if err := protocol.ValidateData(r.Data); err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
-
 	size := protocol.DataSize(r.Data)
-	if size+2+len(r.Topic) > int(b.maxPayload) || size+protocol.FetchOverhead > int(b.maxPayload) {
-		return protocol.Receipt{}, protocol.ErrPayloadTooLarge
+	prefix := 0
+	if !legacy {
+		prefix = 4
 	}
-
+	if size+2+len(r.Topic)+prefix > int(b.maxPayload) ||
+		size+protocol.FetchOverhead > int(b.maxPayload) {
+		return protocol.PartitionReceipt{}, protocol.ErrPayloadTooLarge
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.ready(); err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
-	t, ok := b.topics[r.Topic]
+	root, ok := b.topics[r.Topic]
 	if !ok {
-		return protocol.Receipt{}, ErrTopicNotFOund
+		return protocol.PartitionReceipt{}, ErrTopicNotFound
 	}
+	count := uint32(len(root.parts))
+	if legacy && count != 1 {
+		return protocol.PartitionReceipt{}, ErrPartitionRequired
+	}
+	id := selector
+	unkeyed := selector == protocol.AutoPartition && len(r.Data.Key) == 0
+	if selector == protocol.AutoPartition {
+		if unkeyed {
+			id = root.next
+		} else {
+			id = partition.Key(r.Data.Key, count)
+		}
+	}
+	if id >= count {
+		return protocol.PartitionReceipt{}, ErrInvalidPartition
+	}
+	t := root.parts[id]
 	if err := b.retain(time.Now()); err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
-	if t.log.End()-uint64(t.cursor) >= uint64(b.limits.MaxMessagesPerTopic) {
-		return protocol.Receipt{}, ErrQueueFull
+	pending := uint64(b.limits.MaxMessagesPerTopic)
+	for _, p := range root.parts {
+		n := p.log.End() - p.state.Cursor
+		if n >= pending {
+			return protocol.PartitionReceipt{}, ErrQueueFull
+		}
+		pending -= n
+	}
+	if pending == 0 {
+		return protocol.PartitionReceipt{}, ErrQueueFull
 	}
 	if t.log.End() == math.MaxUint64 {
-		return protocol.Receipt{}, fmt.Errorf("sequence exhausted")
+		return protocol.PartitionReceipt{}, fmt.Errorf("sequence exhausted")
 	}
-
-	receipt := protocol.Receipt{
-		Sequence:    t.log.End(),
-		TimestampNS: time.Now().UnixNano(),
-	}
+	receipt := protocol.Receipt{Sequence: t.log.End(), TimestampNS: time.Now().UnixNano()}
 	if _, err := rand.Read(receipt.ID[:]); err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
-
-	m := &protocol.Message{
-		Receipt: receipt,
-		Data:    r.Data,
-	}
+	m := &protocol.Message{Receipt: receipt, Data: r.Data}
 	encoded, err := record.Encode(m, int32(b.maxPayload))
 	if err != nil {
-		return protocol.Receipt{}, err
+		return protocol.PartitionReceipt{}, err
 	}
-
 	n := int64(len(encoded))
-	if n > b.limits.MaxBytesPerTopic-t.log.Bytes() {
-		return protocol.Receipt{}, ErrQueueFull
+	topicRemaining := b.limits.MaxBytesPerTopic
+	for _, p := range root.parts {
+		if p.log.Bytes() > topicRemaining {
+			return protocol.PartitionReceipt{}, ErrQueueFull
+		}
+		topicRemaining -= p.log.Bytes()
+	}
+	if n > topicRemaining {
+		return protocol.PartitionReceipt{}, ErrQueueFull
 	}
 	remaining := b.limits.MaxTotalBytes
-
-	for _, other := range b.topics {
+	for _, other := range b.allPartitions() {
 		if other.log.Bytes() > remaining {
-			return protocol.Receipt{}, ErrBrokerFull
+			return protocol.PartitionReceipt{}, ErrBrokerFull
 		}
 		remaining -= other.log.Bytes()
 	}
 	if n > remaining {
-		return protocol.Receipt{}, ErrBrokerFull
+		return protocol.PartitionReceipt{}, ErrBrokerFull
 	}
-
-	if err := b.checkSpace(n + 4096); err != nil {
-		return protocol.Receipt{}, err
+	if err = b.checkSpace(n + 4096); err != nil {
+		return protocol.PartitionReceipt{}, err
 	}
-	if err := t.log.Append(m, encoded, b.options.SyncMode == "sync"); err != nil {
-		return protocol.Receipt{}, b.fail(err)
+	if err = t.log.Append(m, encoded, b.options.SyncMode == "sync"); err != nil {
+		return protocol.PartitionReceipt{}, b.fail(err)
 	}
-
-	return receipt, nil
-}
-
-func (b *Broker) Fetch(name string) (*protocol.Message, error) {
-	if err := protocol.ValidateTopic(name); err != nil {
-		return nil, err
+	if unkeyed {
+		root.next = (id + 1) % count
 	}
-
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if err := b.ready(); err != nil {
-		return nil, err
-	}
-
-	t, ok := b.topics[name]
-	if !ok {
-		return nil, ErrTopicNotFOund
-	}
-	if t.cursor == int64(t.log.End()) {
-		return nil, nil
-	}
-
-	m, err := t.log.Read(uint64(t.cursor))
-	if err != nil {
-		return nil, b.fail(err)
-	}
-	if err := t.log.Sync(); err != nil {
-		return nil, b.fail(err)
-	}
-	if err := metadata.SaveCursor(t.dir, uint64(t.cursor)+1); err != nil {
-		return nil, b.fail(err)
-	}
-	t.cursor++
-	return m, nil
+	return protocol.PartitionReceipt{Partition: id, Receipt: receipt}, nil
 }
 
 func (b *Broker) ReadAt(name string, offset uint64) (*protocol.Message, error) {
+	return b.readAt(name, -1, offset)
+}
+
+func (b *Broker) ReadPartitionAt(name string, id uint32, offset uint64) (*protocol.Message, error) {
+	return b.readAt(name, int64(id), offset)
+}
+
+func (b *Broker) readAt(name string, id int64, offset uint64) (*protocol.Message, error) {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return nil, err
 	}
@@ -457,9 +489,9 @@ func (b *Broker) ReadAt(name string, offset uint64) (*protocol.Message, error) {
 	if err := b.ready(); err != nil {
 		return nil, err
 	}
-	t, ok := b.topics[name]
-	if !ok {
-		return nil, ErrTopicNotFOund
+	t, err := b.resolve(name, id)
+	if err != nil {
+		return nil, err
 	}
 	m, err := t.log.Read(offset)
 	if errors.Is(err, commitlog.ErrOffsetOutOfRange) {
@@ -470,27 +502,29 @@ func (b *Broker) ReadAt(name string, offset uint64) (*protocol.Message, error) {
 	}
 	return m, nil
 }
+
 func (b *Broker) Offsets(name string) (protocol.Offsets, error) {
+	return b.offsets(name, -1)
+}
+
+func (b *Broker) PartitionOffsets(name string, id uint32) (protocol.Offsets, error) {
+	return b.offsets(name, int64(id))
+}
+
+func (b *Broker) offsets(name string, id int64) (protocol.Offsets, error) {
 	if err := protocol.ValidateTopic(name); err != nil {
 		return protocol.Offsets{}, err
 	}
-
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.ready(); err != nil {
 		return protocol.Offsets{}, err
 	}
-
-	t, ok := b.topics[name]
-	if !ok {
-		return protocol.Offsets{}, ErrTopicNotFOund
+	t, err := b.resolve(name, id)
+	if err != nil {
+		return protocol.Offsets{}, err
 	}
-
-	return protocol.Offsets{
-		Start:  t.log.Start(),
-		End:    t.log.End(),
-		Cursor: uint64(t.cursor),
-	}, nil
+	return protocol.Offsets{Start: t.log.Start(), End: t.log.End(), Cursor: t.state.Cursor}, nil
 }
 
 func (b *Broker) Close() error {
@@ -499,16 +533,14 @@ func (b *Broker) Close() error {
 	if b.closed {
 		return nil
 	}
-
 	b.closed = true
 	var result error
 	if b.failed != nil {
 		result = b.failed
 	} else {
-		for _, t := range b.topics {
+		for _, t := range b.allPartitions() {
 			result = errors.Join(result, t.log.Sync())
 		}
 	}
-
 	return errors.Join(result, b.lock.Close())
 }
