@@ -203,6 +203,31 @@ func TestPartitionCommitAndRetryIsolation(t *testing.T) {
 	}
 }
 
+func TestPartitionDLQTotalLimit(t *testing.T) {
+	options := deliveryOptions()
+	options.Retry.MaxAttempts = 1
+	b := openDelivery(t, t.TempDir(), options)
+	createPartitions(t, b, 3)
+	owner := protocol.DeliveryToken{1}
+	for _, id := range []uint32{1, 2} {
+		putPartition(t, b, id, nil, []byte("failed"))
+		if err := b.NackPartition(owner, leasePartition(t, b, owner, id), "failed"); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Maintain(); err != nil {
+			t.Fatal(err)
+		}
+		if id == 1 {
+			offsetsAre(t, b, 1, 0, 1, 1)
+			b.deliveryOptions.MaxDLQTotalBytes = b.topics["orders"].parts[1].dead.Bytes()
+		}
+	}
+	offsetsAre(t, b, 2, 0, 1, 0)
+	if _, err := b.ClaimPartition(owner, "orders", 2); !errors.Is(err, ErrDLQFull) {
+		t.Fatal(err)
+	}
+}
+
 func TestReleaseOwnerAcrossPartitions(t *testing.T) {
 	b := openDelivery(t, t.TempDir(), deliveryOptions())
 	createPartitions(t, b, 2)

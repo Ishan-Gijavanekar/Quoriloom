@@ -8,6 +8,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/dlq"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/partition"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
@@ -52,7 +53,7 @@ func (b *Broker) finishDead(name string, t *storedTopic) error {
 	if err != nil {
 		return b.fail(err)
 	}
-	raw, err := dlq.Build(name, m, s.Attempt, s.FailedAtNS, s.Reason, b.maxPayload)
+	raw, err := dlq.Build(partition.DLQScope(name, t.id), m, s.Attempt, s.FailedAtNS, s.Reason, b.maxPayload)
 	if err != nil {
 		return b.fail(err)
 	}
@@ -63,7 +64,7 @@ func (b *Broker) finishDead(name string, t *storedTopic) error {
 			return ErrDLQFull
 		}
 		remaining := b.deliveryOptions.MaxDLQTotalBytes
-		for _, other := range b.topics {
+		for _, other := range b.allPartitions() {
 			if other.dead.Bytes() > remaining {
 				return ErrDLQFull
 			}
@@ -106,8 +107,8 @@ func (b *Broker) tickTopic(name string, t *storedTopic, now time.Time) error {
 }
 
 func (b *Broker) maintainDeliveries(now time.Time) error {
-	for name, t := range b.topics {
-		err := b.tickTopic(name, t, now)
+	for _, t := range b.allPartitions() {
+		err := b.tickTopic(t.name, t, now)
 		if errors.Is(err, ErrDLQFull) || errors.Is(err, ErrLowDisk) {
 			continue
 		}
