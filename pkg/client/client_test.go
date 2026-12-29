@@ -15,7 +15,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/server"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
@@ -43,7 +43,7 @@ func TestClientIntegration(t *testing.T) {
 			IndexStride:         4,
 			MaintenanceInterval: time.Second,
 		},
-		delivary.DefaultOptions(),
+		delivery.DefaultOptions(),
 	)
 	if err != nil {
 		t.Fatal(err)

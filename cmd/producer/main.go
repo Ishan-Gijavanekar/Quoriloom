@@ -21,7 +21,7 @@ func main() {
 func run() error {
 	address := flag.String("address", "127.0.0.1:7331", "broker address")
 	name := flag.String("topic", "orders", "topic name")
-	binaryText := flag.String("base64", "", "base64 encoded binary body (overides message)")
+	binaryText := flag.String("base64", "", "base64 encoded binary body (overrides message)")
 	text := flag.String("message", "order-created", "message text")
 	key := flag.String("key", "", "message key")
 	flag.Parse()
@@ -36,13 +36,13 @@ func run() error {
 	}
 	c, err := client.Dial(*address, 5*time.Second)
 	if err != nil {
-		return nil
+		return err
 	}
 	defer c.Close()
 
 	if err := c.CreateTopic(*name); err != nil {
 		var remote *protocol.RemoteError
-		if !errors.As(err, &remote) || remote.Code != protocol.CodeTopicExsists {
+		if !errors.As(err, &remote) || remote.Code != protocol.CodeTopicExists {
 			return err
 		}
 	}

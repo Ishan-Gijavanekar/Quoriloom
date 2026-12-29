@@ -78,7 +78,9 @@ func Open(dir string, max uint32, segmentBytes int64, stride uint64) (*Log, erro
 		stride:       stride,
 	}
 	for _, e := range entries {
-		if e.Name() == "cursor.meta" || e.Name() == "cursor.tmp" || e.Name() == "delivary.meta" || e.Name() == "delivary.meta.tmp" || (e.Name() == "dlq" && e.IsDir()) {
+		if e.Name() == "cursor.meta" || e.Name() == "cursor.tmp" || e.Name() == "delivery.meta" || e.Name() == "delivary.meta" ||
+			e.Name() == "delivery.meta.tmp" || (e.Name() == "dlq" && e.IsDir()) || e.Name() == "partitions.meta" || e.Name() == "partitions.meta.tmp" ||
+			(e.Name() == "partitions" && e.IsDir()) {
 			continue
 		}
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".log") {
@@ -265,7 +267,7 @@ func (l *Log) Read(offset uint64) (*protocol.Message, error) {
 	s := l.segments[i]
 	entry, ok := s.entries.Floor(offset)
 	if !ok {
-		return nil, fmt.Errorf("missing sparce index")
+		return nil, fmt.Errorf("missing sparse index")
 	}
 	f, err := os.Open(s.path)
 	if err != nil {

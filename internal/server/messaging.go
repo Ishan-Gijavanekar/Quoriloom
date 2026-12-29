@@ -8,7 +8,7 @@ import (
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
-func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame) *protocol.Frame {
+func (s *Server) handleMessaging(owner protocol.DeliveryToken, r *protocol.Frame) *protocol.Frame {
 	var payload []byte
 	var err error
 	switch r.Opcode {
@@ -76,22 +76,22 @@ func (s *Server) handleMessaging(owner protocol.DelivaryToken, r *protocol.Frame
 				payload = protocol.EncodeLease(lease)
 			}
 		}
-	case protocol.OpReadDelivary, protocol.OpAck:
-		var ref protocol.DelivaryRef
-		ref, err = protocol.DecodeDelivaryRef(r.Payload)
+	case protocol.OpReadDelivery, protocol.OpAck:
+		var ref protocol.DeliveryRef
+		ref, err = protocol.DecodeDeliveryRef(r.Payload)
 		if err == nil {
 			if r.Opcode == protocol.OpAck {
 				err = s.engine.Ack(owner, ref)
 			} else {
 				var m *protocol.Message
-				m, err := s.engine.Readdelivary(owner, ref)
+				m, err = s.engine.ReadDelivery(owner, ref)
 				if err == nil {
 					payload = protocol.EncodeFetch(m)
 				}
 			}
 		}
 	case protocol.OpNack:
-		var ref protocol.DelivaryRef
+		var ref protocol.DeliveryRef
 		var reason string
 		ref, reason, err = protocol.DecodeNack(r.Payload)
 		if err == nil {
@@ -131,15 +131,15 @@ func (s *Server) messagingError(r *protocol.Frame, err error) *protocol.Frame {
 	text := "internal broker error"
 	switch {
 	case errors.Is(err, protocol.ErrInvalidMessagingPayload):
-		code = protocol.CodeInvalidPaylod
+		code = protocol.CodeInvalidPayload
 		text = "invalid messaging payload"
 	case errors.Is(err, protocol.ErrPayloadTooLarge):
-		code = protocol.CodeInvalidPaylod
+		code = protocol.CodeInvalidPayload
 		text = "message exceeds frame payload limit"
-	case errors.Is(err, broker.ErrTopicExsists):
-		code = protocol.CodeTopicExsists
+	case errors.Is(err, broker.ErrTopicExists):
+		code = protocol.CodeTopicExists
 		text = err.Error()
-	case errors.Is(err, broker.ErrTopicNotFOund):
+	case errors.Is(err, broker.ErrTopicNotFound):
 		code = protocol.CodeTopicNotFound
 		text = err.Error()
 	case errors.Is(err, broker.ErrTopicNotEmpty):
@@ -167,10 +167,10 @@ func (s *Server) messagingError(r *protocol.Frame, err error) *protocol.Frame {
 	case errors.Is(err, broker.ErrManualAck):
 		code = protocol.CodeManualAckRequired
 		text = err.Error()
-	case errors.Is(err, broker.ErrStaledelivary):
+	case errors.Is(err, broker.ErrStaleDelivery):
 		code = protocol.CodeStaleDelivery
 		text = err.Error()
-	case errors.Is(err, broker.ErrdelivaryCredit):
+	case errors.Is(err, broker.ErrDeliveryCredit):
 		code = protocol.CodeDeliveryCredit
 		text = err.Error()
 	case errors.Is(err, broker.ErrDLQFull):
@@ -178,6 +178,21 @@ func (s *Server) messagingError(r *protocol.Frame, err error) *protocol.Frame {
 		text = err.Error()
 	case errors.Is(err, dlq.ErrNotFound):
 		code = protocol.CodeDLQNotFound
+		text = err.Error()
+	case errors.Is(err, broker.ErrInvalidPartition):
+		code = protocol.CodeInvalidPartition
+		text = err.Error()
+	case errors.Is(err, broker.ErrPartitionRequired):
+		code = protocol.CodePartitionRequired
+		text = err.Error()
+	case errors.Is(err, broker.ErrPartitionLimit):
+		code = protocol.CodePartitionLimit
+		text = err.Error()
+	case errors.Is(err, broker.ErrInvalidCommit):
+		code = protocol.CodeInvalidCommit
+		text = err.Error()
+	case errors.Is(err, broker.ErrBatchTooSmall):
+		code = protocol.CodeBatchTooSmall
 		text = err.Error()
 	default:
 		s.logger.Error("messaging operation failed", "error", err, "opcode", r.Opcode.String())

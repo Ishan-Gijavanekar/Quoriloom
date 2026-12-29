@@ -13,14 +13,14 @@ import (
 
 type session struct {
 	handshaken bool
-	owner      protocol.DelivaryToken
+	owner      protocol.DeliveryToken
 }
 
 func (s *Server) handleConnection(conn net.Conn) {
 	state := &session{}
 	log := s.logger.With("remote_address", conn.RemoteAddr().String())
 
-	if _, err := rand.Read(state.owner[:]); err != nil || state.owner == (protocol.DelivaryToken{}) {
+	if _, err := rand.Read(state.owner[:]); err != nil || state.owner == (protocol.DeliveryToken{}) {
 		log.Error("could not initialize the delivery owner")
 		return
 	}
@@ -81,7 +81,7 @@ func (s *Server) handleRequst(state *session, request *protocol.Frame) (*protoco
 			return protocol.NewErrorResponse(request, protocol.CodeAlreadyHandshaken, "handshake a;ready completed"), false
 		}
 		if len(request.Payload) != 0 {
-			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "handshake payload must be empty"), false
+			return protocol.NewErrorResponse(request, protocol.CodeInvalidPayload, "handshake payload must be empty"), false
 		}
 		payload := make([]byte, 4)
 		binary.BigEndian.PutUint32(payload, s.maxPayloadSize)
@@ -89,20 +89,34 @@ func (s *Server) handleRequst(state *session, request *protocol.Frame) (*protoco
 		return protocol.NewResponse(request, payload), false
 	case protocol.OpPing:
 		if len(request.Payload) != 0 {
-			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "ping payload must be empty"), false
+			return protocol.NewErrorResponse(request, protocol.CodeInvalidPayload, "ping payload must be empty"), false
 		}
 		return protocol.NewResponse(request, []byte("PONG")), false
 	case protocol.OpEcho:
 		return protocol.NewResponse(request, request.Payload), false
 	case protocol.OpDisconnect:
 		if len(request.Payload) != 0 {
-			return protocol.NewErrorResponse(request, protocol.CodeInvalidPaylod, "disconnect payload must be empty"), false
+			return protocol.NewErrorResponse(request, protocol.CodeInvalidPayload, "disconnect payload must be empty"), false
 		}
 		return protocol.NewResponse(request, nil), true
 	case protocol.OpCreateTopic, protocol.OpDeleteTopic, protocol.OpListTopics, protocol.OpPublish, protocol.OpFetch, protocol.OpReadAt,
-		protocol.OpOffsets, protocol.OpClaim, protocol.OpReadDelivary, protocol.OpAck, protocol.OpNack,
+		protocol.OpOffsets, protocol.OpClaim, protocol.OpReadDelivery, protocol.OpAck, protocol.OpNack,
 		protocol.OpDLQNext, protocol.OpDLQRead:
 		return s.handleMessaging(state.owner, request), false
+	case protocol.OpCreatePartitioned,
+		protocol.OpDescribeTopic,
+		protocol.OpPublishPartition,
+		protocol.OpPartitionOffsets,
+		protocol.OpPartitionReadAt,
+		protocol.OpPartitionBatch,
+		protocol.OpPartitionClaim,
+		protocol.OpPartitionDelivery,
+		protocol.OpPartitionAck,
+		protocol.OpPartitionNack,
+		protocol.OpCommitOffset,
+		protocol.OpPartitionDLQNext,
+		protocol.OpPartitionDLQRead:
+		return s.handlePartition(state.owner, request), false
 	default:
 		return protocol.NewErrorResponse(request, protocol.CodeUnknownOperation, "operation not supported"), false
 	}

@@ -2,13 +2,13 @@ package client
 
 import "github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 
-type Delivary struct {
-	Ref     protocol.DelivaryRef
+type Delivery struct {
+	Ref     protocol.DeliveryRef
 	Lease   protocol.Lease
 	Message *protocol.Message
 }
 
-func (c *Client) Recceive(topic string) (*Delivary, error) {
+func (c *Client) Recceive(topic string) (*Delivery, error) {
 	b, err := protocol.EncodeTopic(topic)
 	if err != nil {
 		return nil, err
@@ -21,16 +21,16 @@ func (c *Client) Recceive(topic string) (*Delivary, error) {
 	if err != nil || lease == nil {
 		return nil, err
 	}
-	ref := protocol.DelivaryRef{
+	ref := protocol.DeliveryRef{
 		Topic:  topic,
 		Offset: lease.Offset,
 		Token:  lease.Token,
 	}
-	b, err = protocol.EncodeDelivaryRef(ref)
+	b, err = protocol.EncodeDeliveryRef(ref)
 	if err != nil {
 		return nil, err
 	}
-	r, err = c.request(protocol.OpReadDelivary, b)
+	r, err = c.request(protocol.OpReadDelivery, b)
 	if err != nil {
 		return nil, err
 	}
@@ -41,15 +41,15 @@ func (c *Client) Recceive(topic string) (*Delivary, error) {
 	if m == nil || m.Receipt.Sequence != lease.Offset {
 		return nil, protocol.ErrInvalidMessagingPayload
 	}
-	return &Delivary{
+	return &Delivery{
 		Ref:     ref,
 		Lease:   *lease,
 		Message: m,
 	}, nil
 }
 
-func (c *Client) Ack(ref protocol.DelivaryRef) error {
-	b, err := protocol.EncodeDelivaryRef(ref)
+func (c *Client) Ack(ref protocol.DeliveryRef) error {
+	b, err := protocol.EncodeDeliveryRef(ref)
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (c *Client) Ack(ref protocol.DelivaryRef) error {
 	return nil
 }
 
-func (c *Client) Nack(ref protocol.DelivaryRef, reason string) error {
+func (c *Client) Nack(ref protocol.DeliveryRef, reason string) error {
 	b, err := protocol.EncodeNack(ref, reason)
 	if err != nil {
 		return err

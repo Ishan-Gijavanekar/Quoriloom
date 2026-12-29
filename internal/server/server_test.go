@@ -13,7 +13,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
@@ -42,7 +42,7 @@ func startTestServer(t *testing.T) string {
 			IndexStride:         4,
 			MaintenanceInterval: time.Second,
 		},
-		delivary.DefaultOptions(),
+		delivery.DefaultOptions(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestProtocolSession(t *testing.T) {
 
 	assertError(
 		response,
-		protocol.CodeInvalidPaylod,
+		protocol.CodeInvalidPayload,
 	)
 
 	// The connection remains usable after operation errors.

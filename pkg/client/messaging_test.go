@@ -15,7 +15,7 @@ import (
 
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/broker"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/config"
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/server"
 	"github.com/Ishan-Gijavanekar/Quoriloom/internal/storage"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
@@ -24,10 +24,10 @@ import (
 
 func startMessagingBroker(t *testing.T, dir string) (string, func()) {
 	t.Helper()
-	return startDeliveryServer(t, dir, delivary.DefaultOptions())
+	return startDeliveryServer(t, dir, delivery.DefaultOptions())
 }
 
-func startDeliveryServer(t *testing.T, dir string, options delivary.Options) (string, func()) {
+func startDeliveryServer(t *testing.T, dir string, options delivery.Options) (string, func()) {
 	t.Helper()
 	cfg := config.ServerConfig{
 		MaxConnections:      10,
@@ -120,7 +120,7 @@ func TestMessagingEndToEnd(t *testing.T) {
 	if err := producer.CreateTopic("orders"); err != nil {
 		t.Fatal(err)
 	}
-	assertRemoteCode(t, producer.CreateTopic("orders"), protocol.CodeTopicExsists)
+	assertRemoteCode(t, producer.CreateTopic("orders"), protocol.CodeTopicExists)
 	page, err := consumer.ListTopic("", 10)
 	if err != nil || len(page.Names) != 1 || page.Names[0] != "orders" || page.More {
 		t.Fatal(page, err)
@@ -222,7 +222,7 @@ func TestMalformedMessagingRequest(t *testing.T) {
 		t.Fatal("malformed request accepted")
 	}
 	remote, err := protocol.ParseRemoteError(r.Payload)
-	if err != nil || remote.Code != protocol.CodeInvalidPaylod {
+	if err != nil || remote.Code != protocol.CodeInvalidPayload {
 		t.Fatal(remote, err)
 	}
 	if r = call(3, protocol.OpPing, nil); r.IsError() || string(r.Payload) != "PONG" {

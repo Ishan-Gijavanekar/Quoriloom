@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivary"
+	"github.com/Ishan-Gijavanekar/Quoriloom/internal/delivery"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/client"
 	"github.com/Ishan-Gijavanekar/Quoriloom/pkg/protocol"
 )
 
-func receiveEventually(t *testing.T, c *client.Client, topic string) *client.Delivary {
+func receiveEventually(t *testing.T, c *client.Client, topic string) *client.Delivery {
 	t.Helper()
 	deadline := time.Now().Add(4 * time.Second)
 
@@ -31,7 +31,7 @@ func receiveEventually(t *testing.T, c *client.Client, topic string) *client.Del
 }
 
 func TestReliableDeliveryOverTCP(t *testing.T) {
-	options := delivary.DefaultOptions()
+	options := delivery.DefaultOptions()
 	options.Visibility = time.Second
 	options.ScanInterval = 10 * time.Millisecond
 	options.Retry.MaxAttempts = 2
@@ -105,7 +105,7 @@ func TestReliableDeliveryOverTCP(t *testing.T) {
 }
 
 func TestDisconnectOverTCP(t *testing.T) {
-	options := delivary.DefaultOptions()
+	options := delivery.DefaultOptions()
 	options.Visibility = 5 * time.Second
 	options.ScanInterval = 10 * time.Millisecond
 	options.Retry.Base = 20 * time.Millisecond

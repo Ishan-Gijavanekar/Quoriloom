@@ -24,7 +24,7 @@ const (
 	CodeUnknownOperation  ErrorCode = 1000
 	CodeHandshakeRequired ErrorCode = 1001
 	CodeAlreadyHandshaken ErrorCode = 1002
-	CodeInvalidPaylod     ErrorCode = 1003
+	CodeInvalidPayload     ErrorCode = 1003
 	CodeInvalidRequest    ErrorCode = 1004
 	CodeInternalError     ErrorCode = 1005
 )

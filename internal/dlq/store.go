@@ -36,7 +36,7 @@ func transferID(topic string, r protocol.Receipt) [32]byte {
 }
 
 func Build(topic string, m *protocol.Message, attempts uint32, at int64, reason string, max uint32) ([]byte, error) {
-	if m == nil || attempts == 0 || at <= 0 || reason == "" || !protocol.ValidfailureReason(reason) {
+	if m == nil || attempts == 0 || at <= 0 || reason == "" || !protocol.ValidFailureReason(reason) {
 		return nil, fmt.Errorf("invalid dead letter")
 	}
 	info := protocol.DeadLetterInfo{
@@ -167,11 +167,11 @@ func (s *Store) Has(offset uint64) bool {
 func (s *Store) Put(offset uint64, raw []byte) error {
 	path := filepath.Join(s.dir, filename(offset))
 	if s.Has(offset) {
-		exsisting, err := s.readRaw(offset)
+		existing, err := s.readRaw(offset)
 		if err != nil {
 			return err
 		}
-		if !bytes.Equal(exsisting, raw) {
+		if !bytes.Equal(existing, raw) {
 			return fmt.Errorf("conflicting DLQ transfer at offset %d", offset)
 		}
 		f, err := os.OpenFile(path, os.O_RDWR, 0600)

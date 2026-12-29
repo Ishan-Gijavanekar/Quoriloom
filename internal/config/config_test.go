@@ -57,7 +57,7 @@ func TestLoadCheckedInConfig(t *testing.T) {
 	if cfg.Storage.RetentionBytes != 8*1024*1024 || cfg.Storage.MaintenanceSeconds != 30 {
 		t.Fatal("storage configuration was not decoded")
 	}
-	if cfg.Delivary.VisibilityMS != 30000 || cfg.Delivary.MaxDLQBytes != 16*1024*1024 {
+	if cfg.Delivery.VisibilityMS != 30000 || cfg.Delivery.MaxDLQBytes != 16*1024*1024 {
 		t.Fatal("delivery configuration was not decoded")
 	}
 }
